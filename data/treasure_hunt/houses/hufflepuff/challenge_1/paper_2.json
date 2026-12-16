@@ -1,0 +1,24 @@
+{
+  "id": "paper_2",
+  "delivery": "Handed to the team by the organizer after sorting.",
+  "visible_clue": {
+    "text": "Saapitta pin kai thudaikka naan udhavuven; en pettiyin adiyila manjal ragasiyam irukku.",
+    "leads_to_object": "battery",
+    "hints": [
+      "Saapitta pin kai sutham panna use panra porul enna?",
+      "Saapadra idathula paper edukkura chinna pettiyai gavaninga."
+    ]
+  },
+  "hidden_clue": {
+    "text": "Oyvedukkura sofa-vin manjal thalaiyanaiyai thookki paaru; irandavadhu set ange irukku.",
+    "reveal_requires": [
+      "light",
+      "battery"
+    ],
+    "leads_to_puzzle_set": "puzzle_set_2",
+    "hints": [
+      "Indha clue-la romba menmaiyaana oru porul irukku.",
+      "Saayndhu utkaarumbodhu udhavura methuvaana porulai ninaichu paarunga."
+    ]
+  }
+}

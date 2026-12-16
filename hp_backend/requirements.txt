@@ -1,0 +1,6 @@
+# Compatibility installation; uv sync with uv.lock is the preferred workflow.
+fastapi==0.162.5
+pydantic==2.14.4
+uvicorn[standard]==0.54.0
+python-dotenv>=1.2
+httpx>=0.28,<1

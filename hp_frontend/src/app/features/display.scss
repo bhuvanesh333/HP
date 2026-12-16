@@ -1,0 +1,48 @@
+main {
+  position:fixed;inset:0;background:#061022;isolation:isolate;overflow:hidden;
+  display:grid;place-items:center;text-align:center;color:#fff7da;
+  font-family:var(--serif);text-shadow:0 2px 24px #000,0 1px 6px #090612;
+}
+video,.shade,section,.intro,.burst{position:absolute;inset:0;width:100%;height:100%}
+video{object-fit:cover;opacity:0;transition:opacity .85s}
+video.visible{opacity:1}
+.custom video{object-fit:contain}
+.custom:not(.speaking) .shade{display:none}
+.shade{background:radial-gradient(ellipse,#09061899,transparent 70%);transition:background .6s}
+.speaking .shade{background:radial-gradient(ellipse,#080619ef,#090619b8 58%,#06041245)}
+section,.intro{display:flex;align-items:center;justify-content:center;flex-direction:column;pointer-events:none}
+.intro{animation:appear 2s both}
+svg{width:17vmin;color:#ffdf99;filter:drop-shadow(0 0 10px #ffba5680);animation:spin 95s linear infinite}
+p{font:500 2.5vmin/1.5 var(--serif);letter-spacing:.32em;text-transform:uppercase;color:#ffe2a1;margin:2.5vmin 0}
+h1{font-size:min(10vmin,9vw);letter-spacing:.012em;line-height:1.2;text-transform:capitalize}
+article{width:86vw;position:relative;animation:appear .85s both}
+blockquote{margin:0;font-size:min(6.3vmin,5vw);line-height:1.35;text-wrap:balance;overflow-wrap:anywhere}
+blockquote.long{font-size:min(5vmin,4vw)}
+.ornament{display:flex;align-items:center;justify-content:center;gap:1em;font-size:3.5vmin;color:#ffdd91;margin-top:2.5vmin}
+.ornament:before,.ornament:after{content:'';height:1px;width:14vw;background:linear-gradient(90deg,transparent,#ffdd91)}
+.ornament:after{transform:rotate(180deg)}
+[data-house=gryffindor]{--hue:#ef5439}
+[data-house=slytherin]{--hue:#33edac}
+[data-house=hufflepuff]{--hue:#ffd354}
+[data-house=ravenclaw]{--hue:#62baff}
+.victory h1{font-size:13vmin;text-shadow:0 0 .7em var(--hue)}
+.victory p{font-size:3.7vmin}
+i{position:absolute;left:50%;top:50%;width:.6vmin;height:1.3vmin;background:#ffe092;border-radius:60%;box-shadow:0 0 12px 4px var(--hue);animation:flare 2.3s ease-out both 2}
+@keyframes flare{
+  from{transform:rotate(var(--angle)) translateY(5vmin);opacity:0}
+  25%{opacity:1}
+  to{transform:rotate(var(--angle)) translateY(var(--distance)) scale(.1);opacity:0}
+}
+@keyframes appear{
+  from{opacity:0;filter:blur(12px);transform:translateY(2vmin) scale(.95)}
+  55%{text-shadow:0 0 .25em #ffcc6d,0 0 .7em #e59121}
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tools{position:absolute;bottom:3%;display:flex;flex-wrap:wrap;justify-content:center;padding:5px;border:1px solid #ffdf9352;border-radius:9px;background:#070b18d9;transition:opacity .45s}
+button{font:14px system-ui;border:0;background:none;color:#ffe4b4}
+button:hover:enabled{background:#f9d68e26}
+.quiet{cursor:none}
+.quiet .tools:not(:focus-visible):not(:has(:focus-visible)){opacity:0;pointer-events:none}
+small,.retry{position:absolute;top:4%;font:16px system-ui}
+.retry{top:12%;background:#090619}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.burst{display:none}}

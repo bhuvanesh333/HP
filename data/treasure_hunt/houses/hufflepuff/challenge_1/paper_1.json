@@ -1,0 +1,24 @@
+{
+  "id": "paper_1",
+  "delivery": "Handed to the team by the organizer after sorting.",
+  "visible_clue": {
+    "text": "Veliyila nadandha jodigal inga oyvedukkum. Avanga veettin keezh adukkula manjal koodaiyai thedu.",
+    "leads_to_object": "light",
+    "hints": [
+      "Jodi jodiyaa namma kaaloda veliya pora porutkal enna?",
+      "Ulla varumbodhu kaalilirundhu kazhatra porutkal irukkura pagudhiyai gavaninga."
+    ]
+  },
+  "hidden_clue": {
+    "text": "Paattu ketkura araiyila osai perusaakkura pettiyin thaangikku pinnadi mudhal set irukku.",
+    "reveal_requires": [
+      "light",
+      "battery"
+    ],
+    "leads_to_puzzle_set": "puzzle_set_1",
+    "hints": [
+      "Paattu ellaarukkum sathamaa ketka udhavura porul enna?",
+      "Osai varra petti nikkura thaangiyai gavaninga."
+    ]
+  }
+}

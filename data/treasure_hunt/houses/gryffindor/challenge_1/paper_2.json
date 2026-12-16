@@ -1,0 +1,24 @@
+{
+  "id": "paper_2",
+  "delivery": "Handed to the team by the organizer after sorting.",
+  "visible_clue": {
+    "text": "Pesaadha nanbargal varisaiyaa nirpaanga; ovvorutharukkullayum oru kadhai irukkum. Andha varisaiyin naduvula sivappu petti kaathirukku.",
+    "leads_to_object": "battery",
+    "hints": [
+      "Pesaama kadhai solra nanbargal yaaru?",
+      "Padikka use panra porutkal varisaiyaa irukkura pagudhiyai gavaninga."
+    ]
+  },
+  "hidden_clue": {
+    "text": "Mutrathula pachai ilaigal thaangura periya thottiyin adippakkathula irandavadhu set kaathirukku.",
+    "reveal_requires": [
+      "light",
+      "battery"
+    ],
+    "leads_to_puzzle_set": "puzzle_set_2",
+    "hints": [
+      "Valarura onnu indha vaarthaigal-la kurippa irukku.",
+      "Ilaigal irukkura porul nikkura adippagudhiyai gavaninga."
+    ]
+  }
+}

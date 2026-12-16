@@ -1,0 +1,24 @@
+{
+  "id": "paper_2",
+  "delivery": "Handed to the team by the organizer after sorting.",
+  "visible_clue": {
+    "text": "Thaagam vandhaa ellaarum ennidam varuvaanga. Thanneer kodukkura nanban pakkathula pachai petti irukku.",
+    "leads_to_object": "battery",
+    "hints": [
+      "Thaagam theerkkura idam edhu?",
+      "Kudikkurathukku ellaarum pogura pagudhiyila pakkathula irukkura porutkalai gavaninga."
+    ]
+  },
+  "hidden_clue": {
+    "text": "Pachai thirai maraikkura jannalin valadhu orathula irandavadhu set irukku.",
+    "reveal_requires": [
+      "light",
+      "battery"
+    ],
+    "leads_to_puzzle_set": "puzzle_set_2",
+    "hints": [
+      "Velicham ulla vara udhavura idam indha clue-la irukku.",
+      "Veliyila paakka mudiyura pagudhiyila thiraiyin orathai gavaninga."
+    ]
+  }
+}

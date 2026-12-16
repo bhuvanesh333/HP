@@ -1,0 +1,24 @@
+{
+  "id": "paper_2",
+  "delivery": "Handed to the team by the organizer after sorting.",
+  "visible_clue": {
+    "text": "Vaai illaama seidhi solven; suvar mela arivippugal sumappen. En idadhu keezh moolaiyila neela kadidham.",
+    "leads_to_object": "battery",
+    "hints": [
+      "Ellaarukkum pudhu seidhi theriyura podhu idam edhu?",
+      "Suvar-la paper messages serndhirukkura pagudhiyoda keezh moolaiyai gavaninga."
+    ]
+  },
+  "hidden_clue": {
+    "text": "Naadugalai suvar mela kaattura varaipadathin sattathukku pinnadi irandavadhu set irukku.",
+    "reveal_requires": [
+      "light",
+      "battery"
+    ],
+    "leads_to_puzzle_set": "puzzle_set_2",
+    "hints": [
+      "Payanam panna vazhi therinjukka edhai paarpeenga?",
+      "Naadugalum idangalum varaindhirukkura suvar porulai gavaninga."
+    ]
+  }
+}

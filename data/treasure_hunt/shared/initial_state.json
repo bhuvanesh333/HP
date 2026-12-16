@@ -1,0 +1,20 @@
+{
+  "sorting_completed": false,
+  "active_challenge_id": null,
+  "challenge_1": {
+    "status": "locked",
+    "stage": "awaiting_sorting",
+    "paper_clues_handed_over": false,
+    "collected_objects": [],
+    "light_and_battery_ready": false,
+    "revealed_paper_ids": [],
+    "collected_puzzle_set_ids": [],
+    "puzzle_assembled": false,
+    "spell_attempt_count": 0,
+    "completed_at": null
+  },
+  "challenge_2": {
+    "status": "locked",
+    "completed_at": null
+  }
+}

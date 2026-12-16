@@ -1,0 +1,72 @@
+:root {
+  color-scheme: dark;
+  --bg:#101914; --panel:#1b2720; --panel-light:#27352b; --line:#46503c;
+  --text:#f1e5c9; --muted:#b1b39e; --gold:#dab66b;
+  --serif:'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;
+  font-family:'Segoe UI',Arial,sans-serif; font-size:14px;
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);min-height:100dvh;background:radial-gradient(ellipse at 50% 0%,#34442c70,transparent 65%),linear-gradient(#101b1699,#0c151099),url('/images/castle.svg') center bottom/1400px auto fixed no-repeat,#101914}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;background-image:radial-gradient(circle,#d9b87390 1px,transparent 1.5px),radial-gradient(circle,#d9b87340 1px,transparent 1.5px);background-size:149px 181px,257px 229px;background-position:31px 12px,97px 81px}
+button,input,textarea,select{font:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:42px;padding:10px 18px;border:1px solid var(--line);border-radius:5px;background:var(--panel-light);color:var(--text);cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s}
+button:hover:enabled{border-color:var(--gold);background:#344330}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+.primary{background:linear-gradient(135deg,#e2c383,#c49a4c);color:#302211;border-color:#b58b41;font-weight:650;box-shadow:0 3px 10px #291b1320}
+.primary:hover:enabled{background:#ebce94;border-color:#f2d7a4;box-shadow:0 3px 15px #ccab4a25}
+a,.text-link{color:var(--gold)}
+.text-link{border:0;background:none;padding:0;min-height:42px}
+.muted{color:var(--muted);line-height:1.7}
+h1,h2,h3{font-family:var(--serif);font-weight:400}
+h1{margin:0;font-size:clamp(38px,5vw,60px);line-height:1.13;letter-spacing:-1.6px}
+.eyebrow{color:var(--gold);font-size:10px;font-weight:600;letter-spacing:2.5px;text-transform:uppercase}
+.chat-page{max-width:1060px;margin:auto;padding:0 40px 24px}
+.session-actions{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:28px 0 22px;border-bottom:1px solid #b99c4b35}
+.school-brand{display:flex;align-items:center;gap:13px}
+.school-crest{display:grid;place-items:center;width:42px;height:50px;flex-shrink:0;border:1px solid #bc9856;background:linear-gradient(135deg,#2f4030,#1a261e);clip-path:polygon(0 0,100% 0,100% 70%,50% 100%,0 70%);color:var(--gold);font:26px var(--serif);padding-bottom:5px}
+.school-name{display:block;font:22px var(--serif);letter-spacing:3px;text-transform:uppercase}
+.school-motto{display:block;margin-top:4px;font-size:8px;letter-spacing:1.8px;color:#b8b99f;text-transform:uppercase}
+.sign-out{font-size:12px;color:#c7c6b1;gap:8px}
+.school-footer{display:flex;justify-content:center;align-items:center;gap:16px;margin:25px 0 0;text-align:center;font:italic 12px var(--serif);color:#aaa990;line-height:1.6}
+.school-footer span{font-style:normal;font-size:9px;color:#b99b58}
+label{display:flex;flex-direction:column;gap:9px;margin-bottom:20px}
+input,textarea{width:100%;padding:12px;border:1px solid #596044;border-radius:5px;background:#111c15;color:var(--text);line-height:1.6}
+input:focus,textarea:focus,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+input[type=checkbox]{accent-color:#cba95e;width:16px;height:16px;cursor:pointer}
+select{padding:10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text)}
+.login-screen{min-height:100dvh;display:grid;place-items:center;padding:40px 20px}
+.panel{background:linear-gradient(145deg,#243026f5,#142018fa);border:1px solid #b3914a70;border-radius:8px;padding:44px;box-shadow:0 25px 100px #0006,inset 0 0 0 6px #bc9c4c09}
+.login-panel{width:460px;max-width:100%;text-align:center;position:relative}
+.login-crest{width:55px;height:64px;font-size:35px;margin:0 auto 27px}
+.login-panel h1{font-size:48px;margin:17px 0 18px}
+.login-panel .muted{font-size:13px;max-width:300px;margin:0 auto}
+.login-panel form{margin-top:30px;text-align:left}
+.login-panel label{font-size:12px;color:#d1cfb7}
+.login-panel .primary{width:100%}
+.login-footnote{font:italic 11px var(--serif);color:#b0a983;margin:26px 0 0}
+.toast{position:fixed;bottom:24px;right:24px;max-width:min(560px,calc(100% - 32px));padding:14px 18px;display:flex;align-items:center;gap:20px;border:1px solid #b27163;border-radius:6px;background:#422c29;color:#ffe1d5;box-shadow:0 8px 25px #0008;z-index:10}
+.toast button{flex-shrink:0;background:none;border:0;font-size:22px;padding:0}
+@media(max-width:600px){.chat-page{padding:0 16px 24px}.session-actions{padding:21px 0 18px}.school-name{font-size:18px}.school-motto{font-size:7px;letter-spacing:1px}.school-crest{width:34px;height:42px;font-size:23px}.school-brand{gap:10px}.school-footer{font-size:11px;gap:8px}.toast{right:16px;bottom:16px}.login-panel{padding:30px 24px}.login-crest{width:55px;height:64px;font-size:35px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+.chat-settings{position:relative;min-width:100px;margin-top:26px;z-index:3}
+.chat-settings summary{cursor:pointer;color:#d4c39c;list-style:none;border:1px solid #b3914a55;border-radius:4px;padding:10px 18px;text-align:center;font-size:12px;background:#1a261d}
+.chat-settings summary::-webkit-details-marker{display:none}
+.chat-settings[open]{position:absolute;right:0;top:36px;width:250px;margin:0;padding:16px;background:#1b291f;border:1px solid #8a7849;border-radius:6px;box-shadow:0 10px 35px #0006}
+.chat-settings[open] summary{margin:-16px -16px 16px;border:0;border-bottom:1px solid #7e704044;border-radius:0;text-align:left}
+.chat-settings label{margin:16px 0 8px;font-size:12px}.chat-settings select{width:100%}
+.chat-settings .autoplay-option{flex-direction:row;align-items:center;gap:10px}.autoplay-option input{margin:0;flex-shrink:0}
+.house-ribbon{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;margin:0 0 22px;background:#c4aa6630;border:1px solid #b3914a30;border-radius:5px;overflow:hidden}
+.house-ribbon>span{display:flex;align-items:center;justify-content:center;gap:10px;padding:13px 5px;background:#17221b;font:13px var(--serif);color:#d5d2bb}
+.house-ribbon i{display:grid;place-items:center;width:23px;height:27px;clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);font:12px var(--serif);font-style:normal;padding-bottom:3px;color:#f4dfb4}
+.gryffindor i{background:#763e36}.slytherin i{background:#385b48}.ravenclaw i{background:#3a506b}.hufflepuff i{background:#857032}
+.group-table{padding:24px 26px;border-top:1px solid #9c855e35}.group-table h2{font-size:24px;margin:0 0 8px}.group-table .muted{font-size:12px}.table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{border-bottom:1px solid #bbae8f80;padding:12px 8px;vertical-align:top;font-size:12px}th{font-weight:500;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#7d6d50}.person-id{font-family:monospace;font-size:10px;overflow-wrap:anywhere;min-width:100px}td input{min-width:130px;color:#403623;background:#fff8e7}td select{color:#403623}td button{margin:0 4px 4px 0;padding:5px 9px;min-height:30px;font-size:11px}td button:hover:enabled{background:#d9c79e}.house-badge{display:inline-block;padding:5px 8px;border-radius:3px;font-size:10px}.house-badge.gryffindor{background:#80372c18;color:#863f31}.house-badge.slytherin{background:#31553c18;color:#35593e}.house-badge.ravenclaw{background:#304e7418;color:#3f5875}.house-badge.hufflepuff{background:#a77d1518;color:#7c601c}
+
+.page-heading{position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:36px 0 28px}
+.heading-copy .eyebrow{margin:0 0 13px}
+.hero-description{margin:13px 0 0;color:#bfbfa7;font:italic 16px var(--serif)}
+
+.chamber-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:62px;padding:14px 26px;border-bottom:1px solid #9c855e35;background:#a4874b0a}
+.mode-indicator{font:12px var(--serif);letter-spacing:1px;color:#6a593c}.mode-indicator>span{color:#a78844;margin-right:9px}
+.visitor-button{min-height:30px;padding:4px 10px;border-color:#b09a724f;background:transparent;font-size:11px;color:#6b5a3c}.visitor-button:hover:enabled{background:#e4d5b4;border-color:#96773e}

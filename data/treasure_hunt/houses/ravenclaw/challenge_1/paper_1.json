@@ -1,0 +1,24 @@
+{
+  "id": "paper_1",
+  "delivery": "Handed to the team by the organizer after sorting.",
+  "visible_clue": {
+    "text": "Ezhudha en mela varuveenga; enakku ulla izhuthu thirakkura oru pai irukku. Andha paiyin ullae neela ragasiyam.",
+    "leads_to_object": "light",
+    "hints": [
+      "Ezhudhumbodhu kaiyai thaangura furniture enna?",
+      "Veliyila izhuthu thirakkura storage pagudhiyai gavaninga."
+    ]
+  },
+  "hidden_clue": {
+    "text": "Karuppu vellai kattangal mela raaja raani nadakkura palagaikku keezhe mudhal set irukku.",
+    "reveal_requires": [
+      "light",
+      "battery"
+    ],
+    "leads_to_puzzle_set": "puzzle_set_1",
+    "hints": [
+      "Raaja, raani rendu perum varra vilaiyaattu enna?",
+      "Rendu nirathula kattangal irukkura vilaiyaattu porulai ninaichu paarunga."
+    ]
+  }
+}

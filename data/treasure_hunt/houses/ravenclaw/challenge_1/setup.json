@@ -1,0 +1,19 @@
+{
+  "configuration_status": "ready",
+  "flow_ref": "shared_challenge_1",
+  "start_message": "Ravenclaw team, unga rendu paper clues-a padinga. Oru clue light-kum, innoru clue battery-kum vazhi kaattum. Rendaiyum kandupidichu paper-la irukkura hidden words-a reveal pannunga.",
+  "collectible_objects": {
+    "light": {
+      "location": "Study desk drawer",
+      "placement_notes": "Put the UV torch in a blue pouch inside the top drawer."
+    },
+    "battery": {
+      "location": "Notice board blue envelope",
+      "placement_notes": "Pin a blue envelope containing both AA batteries at the lower-left corner of the board."
+    }
+  },
+  "hidden_words_hints": [
+    "Neenga collect pannina rendu porutkalum thanithaniyaa illaama serndhu velai seyyumaannu paarunga.",
+    "Andha porutkalai use panni paper-ai vera vidhamaa gavanichaa, mudhal-la theriyadha ezhuthukkal theriyalaam."
+  ]
+}

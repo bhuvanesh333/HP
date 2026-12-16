@@ -1,0 +1,24 @@
+{
+  "id": "paper_1",
+  "delivery": "Handed to the team by the organizer after sorting.",
+  "visible_clue": {
+    "text": "Thottathula pachai kaavalan naan; oruthar mattum en mela oyvedukkalaam. En irukkaikku keezhe paaru.",
+    "leads_to_object": "light",
+    "hints": [
+      "Idhu oruthar utkaarura alavukku irukkura porul.",
+      "Veliyila oyvedukka use panra furniture-oda adippakkam gavaninga."
+    ]
+  },
+  "hidden_clue": {
+    "text": "Padikkura araiyila ulagam suttrum urundaiyin thaangikku keezhe mudhal set irukku.",
+    "reveal_requires": [
+      "light",
+      "battery"
+    ],
+    "leads_to_puzzle_set": "puzzle_set_1",
+    "hints": [
+      "Ulagathai chinnadha kaattura porul enna?",
+      "Naadugal irukkura urundai nikkura thaangiyai ninaichu paarunga."
+    ]
+  }
+}

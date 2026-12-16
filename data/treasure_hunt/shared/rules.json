@@ -1,0 +1,105 @@
+{
+  "shared_challenge_1": {
+    "title": "Reveal the Hidden Spell",
+    "start_trigger": "house_assigned_and_two_paper_clues_handed_over",
+    "flow": [
+      {
+        "step": 1,
+        "stage": "paper_clues_received",
+        "action": "Read the two visible paper clues. One leads to a light and the other to its battery."
+      },
+      {
+        "step": 2,
+        "stage": "searching_for_light_and_battery",
+        "action": "Find both objects at the house-specific locations."
+      },
+      {
+        "step": 3,
+        "stage": "revealing_hidden_words",
+        "action": "Fit the battery into the light and shine it on both papers to reveal their hidden words."
+      },
+      {
+        "step": 4,
+        "stage": "searching_for_puzzle_sets",
+        "action": "Follow the revealed words. Each paper leads to one puzzle-card set, for two sets in total."
+      },
+      {
+        "step": 5,
+        "stage": "assembling_puzzle",
+        "action": "Collect all n cards in each set, assemble the puzzle as instructed, then read the spell on the reverse."
+      },
+      {
+        "step": 6,
+        "stage": "awaiting_spell",
+        "action": "Return to the hat and say the assembled spell. Give your house name if you have not confirmed it in this session."
+      },
+      {
+        "step": 7,
+        "stage": "completed",
+        "action": "A correct house-specific spell completes challenge_1 and unlocks that house challenge_2."
+      }
+    ],
+    "light_specification": {
+      "type": "Battery-powered UV torch (demo)",
+      "battery_type": "2 x AA batteries; use a demo torch that accepts this battery configuration",
+      "hidden_ink_type": "UV-reactive invisible ink",
+      "setup_note": "Configure and physically test a compatible light, battery, and hidden-ink combination before the event."
+    },
+    "puzzle_card_template": {
+      "card_id": "gryffindor_set_1_card_1",
+      "front_text_or_image": "Red lion crest: top-left piece",
+      "back_text_or_image": "LU",
+      "correct_position": {
+        "row": 1,
+        "column": 1
+      }
+    },
+    "completion_rule": {
+      "type": "spoken_spell",
+      "house_source": "explicit_house_or_confirmed_session_house",
+      "required_inputs": [
+        "spell"
+      ],
+      "expected_spell_source": "houses[resolved_house_id].challenges.challenge_1.completion_spell",
+      "matching": {
+        "trim": true,
+        "case_sensitive": false,
+        "collapse_whitespace": true,
+        "allow_partial_match": false,
+        "spelling_policy": "Allow up to two small typing errors across a complete spell. Reject ambiguous matches and spells closer to another house."
+      },
+      "allow_completion_while_locked": false,
+      "allow_completion_if_spell_is_unconfigured": false,
+      "on_correct": {
+        "mark_challenge": "challenge_1",
+        "status": "completed",
+        "unlock_challenge": "challenge_2"
+      },
+      "on_incorrect": {
+        "change_progress": false,
+        "guidance": "Encourage a retry without giving away the spell."
+      },
+      "on_repeat_after_completion": {
+        "change_progress": false,
+        "guidance": "Continue the conversation with the completed challenge in mind."
+      }
+    }
+  },
+  "challenge_2_configuration": {
+    "note": "Reserved for the next challenge. Its mechanics have not been supplied yet.",
+    "supported_completion_rule_types": [
+      "spoken_answer",
+      "code",
+      "organizer_confirmation",
+      "physical_task_verified",
+      "puzzle_solution"
+    ],
+    "rule_fields": {
+      "type": null,
+      "required_inputs": [],
+      "expected_answer": null,
+      "verification_instructions": null
+    },
+    "unlock_behavior": "Unlock after challenge_1 succeeds. If challenge_2 is still unconfigured, acknowledge challenge_1 completion and say the next challenge details are pending."
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "response_language": "Tanglish",
+  "house_resolution": {
+    "lookup": "houses[house_id]",
+    "normalization": [
+      "trim",
+      "lowercase",
+      "collapse_whitespace"
+    ],
+    "match_against": [
+      "house_id",
+      "display_name",
+      "aliases"
+    ],
+    "identification": "Ask naturally for one house when the team is missing or unclear. Give no hints until it is identified.",
+    "remember_house_within_session": true,
+    "spelling_policy": "Accept a unique close spelling of a house name or alias. Ask for a single house if the match is ambiguous.",
+    "explicit_house_overrides_session_house": true,
+    "new_team": "Confirm the house again, then resume that house's saved conversation and hint levels."
+  },
+  "answer_policy": {
+    "data_source": "The AI writes every reply using the current turn, verified progress and recent conversation for the confirmed house. Supply at most one approved hint per turn.",
+    "clue_question": "Confirm the house first, then rephrase one approved hint in simpler words. Never recite the whole clue or reveal its answer.",
+    "hidden_text_question": "Offer a small approved hint about revealing hidden words; never disclose the full hidden words or their solution location.",
+    "future_challenge_question": "If the challenge is locked, explain the current completion requirement without revealing future clues.",
+    "completion_claim": "Confirm the house once per team session. Accept the full spell alone in a later message or together with the house. A completion claim alone does not finish the challenge.",
+    "challenge_2_completion": "Use challenge_2.completion_rule when configured. Do not assume it requires a code or a spell.",
+    "progress_updates": "Persist house-specific progress in SQLite. Verify the submitted spell against the house named in the message or already confirmed in the session.",
+    "secrets": "Never disclose completion spells, organizer solution locations, or another house answers.",
+    "unconfigured_content": "Explain naturally that the organizer has not set this up yet."
+  },
+  "default_hints": {
+    "paper_1": [
+      "Mudhal paper-la oru porulai nyabagam paduthura vaarthai irukka? Adha mattum first gavaninga.",
+      "Mudhal clue-la sollirukkura andha porul enna velai seyyumnu team-oda yosichu paarunga."
+    ],
+    "paper_2": [
+      "Rendavadhu paper-la irukkura oru mukkiyamaana vaarthaiya eduthu, adhoda sambandham ennaanu paarunga.",
+      "Rendavadhu clue-la kurikkura porul innoru porulukku eppadi udhavumnu yosichu paarunga."
+    ],
+    "hidden_words": [
+      "Paper-la first paarvaiyila theriyuradhu mattum dhaan irukka? Konjam gavanamaa paarunga.",
+      "Neenga collect pannina porutkalai paper-oda sambandha paduthi yosichu paarunga."
+    ],
+    "puzzle": [
+      "Ella piece-aiyum ore nerathula serkka vendam. Mudhal-la veli orathula varra pieces-a paarunga.",
+      "Oru piece-oda pakkathula irukkura kuri, innoru piece-oda kuriyoda porundhutha paarunga."
+    ],
+    "spell": [
+      "Pudhu vaarthai guess panna vendam. Pieces correct-aa porundhirukkaanu first paarunga.",
+      "Neenga sertha card-oda rendu pakkamum gavanichu paarunga."
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "configuration_status": "ready",
+  "flow_ref": "shared_challenge_1",
+  "start_message": "Hufflepuff team, unga rendu paper clues-a padinga. Oru clue light-kum, innoru clue battery-kum vazhi kaattum. Rendaiyum kandupidichu paper-la irukkura hidden words-a reveal pannunga.",
+  "collectible_objects": {
+    "light": {
+      "location": "Shoe rack yellow basket",
+      "placement_notes": "Put the UV torch in the yellow basket on the bottom shelf."
+    },
+    "battery": {
+      "location": "Lunch table tissue box",
+      "placement_notes": "Tape a yellow battery packet underneath the tissue box."
+    }
+  },
+  "hidden_words_hints": [
+    "Neenga collect pannina rendu porutkalum thanithaniyaa illaama serndhu velai seyyumaannu paarunga.",
+    "Andha porutkalai use panni paper-ai vera vidhamaa gavanichaa, mudhal-la theriyadha ezhuthukkal theriyalaam."
+  ]
+}

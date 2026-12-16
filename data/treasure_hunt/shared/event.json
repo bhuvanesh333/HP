@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "configuration_status": "ready",
+  "template_notes": {
+    "placeholder_format": "<HOUSE_FIELD>",
+    "null_meaning": "Not configured yet; never treat null as a valid answer or completion method.",
+    "card_count": "Demo: 3 cards per set, 2 sets per house, 6 cards total. Update card_count, cards and the assembly layout together when replacing the puzzle.",
+    "house_names": "Standard Hogwarts house names are used; aliases can be extended.",
+    "storage": "This file contains organizer-only locations and answers. Give players only the information allowed for their house and current stage.",
+    "runtime": "runtime_state supplies initial values only. The treasure_hunt app mode persists live house progress, sessions and retry results in SQLite; it does not rewrite this template.",
+    "demo_notice": "All Challenge 1 clues, locations, hints, puzzle cards and spells are dummy examples. Replace them with event details. Challenge 2 and real participant assignments remain unconfigured."
+  },
+  "event": {
+    "id": "hogwarts_treasure_hunt",
+    "name": "Hogwarts Treasure Hunt",
+    "total_participants": 20,
+    "house_count": 4,
+    "participants_per_house": 5,
+    "guide_name": "Sorting Hat",
+    "guide_aliases": [
+      "hat",
+      "cap",
+      "sorting hat"
+    ],
+    "sorting_ceremony": {
+      "cohort_count": 4,
+      "people_per_cohort": 5,
+      "representatives_per_cohort": 1,
+      "assignment_method": "The organizer brings one representative from each five-person cohort to the Sorting Hat. The assigned house applies to all five people.",
+      "reuse_assigned_house": false,
+      "after_assignment": "Hand that house both challenge_1 paper clues and start challenge_1."
+    }
+  },
+  "demo_data": true
+}

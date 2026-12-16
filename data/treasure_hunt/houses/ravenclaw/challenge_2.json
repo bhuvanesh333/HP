@@ -1,0 +1,15 @@
+{
+  "configuration_status": "not_configured",
+  "unlock_after": "challenge_1",
+  "title": null,
+  "start_message": null,
+  "clues": [],
+  "completion_rule": {
+    "type": null,
+    "required_inputs": [],
+    "expected_answer": null,
+    "verification_instructions": null
+  },
+  "success_message": null,
+  "next_challenge_id": null
+}

@@ -1,0 +1,20 @@
+@if(store.signedIn()){
+<router-outlet />
+}@else{
+<main class="login-screen">
+  <section class="panel login-panel">
+    <span class="school-crest login-crest" aria-hidden="true">H</span>
+    <p class="eyebrow">Hogwarts welcomes you</p>
+    <h1>Your invitation<br>awaits.</h1>
+    <p class="muted">Beyond these doors, a little magic is listening. Sign in to begin your conversation with the Sorting Hat.</p>
+    <form (submit)="$event.preventDefault();login()">
+      <label>Administrator token<input type="password" [formControl]="loginToken" autocomplete="current-password"></label>
+      <button class="primary" [disabled]="loginToken.invalid||store.pending()>0" type="submit">Sign in</button>
+    </form>
+    <p class="login-footnote">Draco dormiens nunquam titillandus</p>
+  </section>
+</main>
+}
+@if(store.error()){
+<div class="toast" role="alert"><span>{{store.error()}}</span><button (click)="store.error.set('')" aria-label="Dismiss error">×</button></div>
+}

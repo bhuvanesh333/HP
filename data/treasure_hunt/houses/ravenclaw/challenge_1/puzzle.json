@@ -1,0 +1,93 @@
+{
+  "puzzle_sets": [
+    {
+      "id": "puzzle_set_1",
+      "location": "Chess table board",
+      "placement_notes": "Put the blue puzzle-set-1 envelope beneath the chessboard.",
+      "card_count": 3,
+      "cards": [
+        {
+          "card_id": "ravenclaw_set_1_card_1",
+          "front_text_or_image": "Blue eagle crest: top-left piece",
+          "back_text_or_image": "WIN",
+          "correct_position": {
+            "row": 1,
+            "column": 1
+          }
+        },
+        {
+          "card_id": "ravenclaw_set_1_card_2",
+          "front_text_or_image": "Blue eagle crest: top-middle piece",
+          "back_text_or_image": "GAR",
+          "correct_position": {
+            "row": 1,
+            "column": 2
+          }
+        },
+        {
+          "card_id": "ravenclaw_set_1_card_3",
+          "front_text_or_image": "Blue eagle crest: top-right piece",
+          "back_text_or_image": "DIUM",
+          "correct_position": {
+            "row": 1,
+            "column": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "puzzle_set_2",
+      "location": "Map wall frame",
+      "placement_notes": "Tape the blue puzzle-set-2 envelope behind the lower edge of the framed map.",
+      "card_count": 3,
+      "cards": [
+        {
+          "card_id": "ravenclaw_set_2_card_1",
+          "front_text_or_image": "Blue eagle crest: bottom-left piece",
+          "back_text_or_image": "LE",
+          "correct_position": {
+            "row": 2,
+            "column": 1
+          }
+        },
+        {
+          "card_id": "ravenclaw_set_2_card_2",
+          "front_text_or_image": "Blue eagle crest: bottom-middle piece",
+          "back_text_or_image": "VI",
+          "correct_position": {
+            "row": 2,
+            "column": 2
+          }
+        },
+        {
+          "card_id": "ravenclaw_set_2_card_3",
+          "front_text_or_image": "Blue eagle crest: bottom-right piece",
+          "back_text_or_image": "OSA",
+          "correct_position": {
+            "row": 2,
+            "column": 3
+          }
+        }
+      ]
+    }
+  ],
+  "assembly": {
+    "required_sets": [
+      "puzzle_set_1",
+      "puzzle_set_2"
+    ],
+    "instructions": "Blue eagle crest-oda 6 pieces-ai 2 rows, 3 columns-aa serunga. Set 1 top row; set 2 bottom row. Ovvoru card-aiyum adhe grid position-la face down thiruppunga. Pinnadi irukkura ezhuthukkalai ovvoru row-layum left-to-right padinga. Rendu row vaarthaigalukku naduvula oru space vidunga.",
+    "spell_side": "back",
+    "hints": [
+      "Eagle uruvathoda lines thodarndhu pogudhaanu first paarunga.",
+      "Moonu pieces oru varisaiyaa varum. Meedhi moonu adhukku adutha varisaiyaa porundhum."
+    ],
+    "grid": {
+      "rows": 2,
+      "columns": 3
+    },
+    "reading_order": "row_major",
+    "row_separator": " ",
+    "flip_method": "Turn each card face down in place without changing its grid position."
+  }
+}

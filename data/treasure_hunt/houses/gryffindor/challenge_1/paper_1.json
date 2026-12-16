@@ -1,0 +1,24 @@
+{
+  "id": "paper_1",
+  "delivery": "Handed to the team by the organizer after sorting.",
+  "visible_clue": {
+    "text": "Vaasal pakkam naan iruppen; kaalgal irundhaalum nadakka maatten. Sornthu vandha ungalai thaanguven. En keezhe unga thedal thodangum.",
+    "leads_to_object": "light",
+    "hints": [
+      "Nadakkaadha kaalgal irukkura furniture ennaanu yosichu paarunga.",
+      "Ulla varumbodhu konjam neram utkaarura idathoda adippakkam gavaninga."
+    ]
+  },
+  "hidden_clue": {
+    "text": "Neram kaattum vatta mugathukku pinnadi unga mudhal puzzle set irukku.",
+    "reveal_requires": [
+      "light",
+      "battery"
+    ],
+    "leads_to_puzzle_set": "puzzle_set_1",
+    "hints": [
+      "Neram therinjukka edhai paarpeenga?",
+      "Sutri sutri varum kaigal irukkura porulai ninaichu paarunga."
+    ]
+  }
+}

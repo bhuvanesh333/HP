@@ -1,0 +1,25 @@
+# Local credentials and tools
+.env
+.env.*
+!.env.example
+.aws/
+.codex/
+.agents/
+*.pem
+*.key
+
+# Runtime data, including participant records and generated audio
+/data/audio/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite*-*
+
+# Local build and test artifacts
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store

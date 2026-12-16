@@ -1,0 +1,215 @@
+import { Component, ElementRef, HostListener, OnDestroy, inject, signal, viewChildren } from '@angular/core';
+import { ChatStore } from '../core/chat-store';
+
+type Announcement =
+  | {kind:'reply'; text:string; house:string|null}
+  | {kind:'completion'; house:string; challenge:number};
+interface Feed {cursor:number;events:(Announcement|{kind:'clear'})[]}
+
+const scenes=['spire','moonwater','northern-lights'].map(name=>'video/'+name+'.mp4');
+
+// Break long replies at word boundaries so the audience never needs to scroll.
+function pages(text:string){
+  const result:string[]=[];
+  let line='';
+  for(const word of text.trim().split(/\s+/)){
+    if(line && line.length+word.length>145){result.push(line);line='';}
+    const letters=Array.from(word);
+    while(letters.length>145)result.push(letters.splice(0,145).join(''));
+    line=(line+' '+letters.join('')).trim();
+  }
+  if(line)result.push(line);
+  return result;
+}
+
+@Component({
+  selector:'app-display',
+  templateUrl:'./display.html',
+  styleUrl:'./display.scss',
+})
+export class Display implements OnDestroy {
+  readonly store=inject(ChatStore);
+  readonly clips=signal(scenes);
+  readonly active=signal(0);
+  readonly visible=signal(0);
+  readonly controls=signal(true);
+  readonly muted=signal(true);
+  readonly fullscreen=signal(!!document.fullscreenElement);
+  readonly offline=signal(false);
+  readonly videoError=signal(false);
+  readonly notice=signal('');
+  readonly current=signal<Announcement|null>(null);
+  readonly sparks=Array.from({length:64},(_,i)=>({
+    angle:i*137.508+'deg',distance:(21+(i*17)%43)+'vmin',delay:(i%9)*.045+'s'
+  }));
+  readonly ticks=Array.from({length:48},(_,i)=>i);
+  private videos=viewChildren<ElementRef<HTMLVideoElement>>('scene');
+  private audio?:AudioContext;
+  private failed=new Set<number>();
+  private cursor?:number;
+  private pollTimer?:ReturnType<typeof setTimeout>;
+  private controlsTimer?:ReturnType<typeof setTimeout>;
+  private slideTimer?:ReturnType<typeof setTimeout>;
+  private queue:Announcement[]=[];
+  private destroyed=false;
+
+  constructor(){
+    this.showControls();
+    void this.poll();
+  }
+
+  private async poll(){
+    const query=this.cursor===undefined?'':'?after='+this.cursor;
+    try{
+      const feed=await this.store.request<Feed>('GET','/display/events'+query,undefined,5000);
+      if(this.destroyed)return;
+      this.offline.set(false);
+      this.cursor=feed.cursor;
+      for(const event of feed.events){
+        if(event.kind==='clear'){
+          clearTimeout(this.slideTimer);
+          this.queue=[];
+          this.current.set(null);
+        }else if(event.kind==='completion'){
+          // Celebrate immediately, even when the previous hint is still on screen.
+          this.queue=this.queue.filter(item=>item.kind==='completion');
+          this.queue.push(event);
+          if(this.current()?.kind!=='completion')this.nextSlide();
+        }else{
+          // Keep captions in sync with the latest spoken reply, even if the
+          // operator skips the rest of a long answer on the chat screen.
+          if(this.current()?.kind==='reply'){
+            this.queue=[];
+            this.current.set(null);
+          }
+          this.queue.push(...pages(event.text).map(text=>({...event,text})));
+          if(!this.current())this.nextSlide();
+        }
+      }
+    }catch(error:any){
+      if(this.destroyed)return;
+      if(error.status===401){this.store.logout();return;}
+      this.offline.set(true);
+    }
+    if(!this.destroyed)this.pollTimer=setTimeout(()=>void this.poll(),this.offline()?2500:650);
+  }
+
+  private nextSlide(){
+    clearTimeout(this.slideTimer);
+    const slide=this.queue.shift()??null;
+    this.current.set(slide);
+    if(!slide)return;
+    if(slide.kind==='completion')this.chime();
+    const ms=slide.kind==='completion'?5500:Math.max(5200,1500+slide.text.length*66);
+    this.slideTimer=setTimeout(()=>this.nextSlide(),ms);
+  }
+
+  advance(index:number,failed=false){
+    if(failed)this.failed.add(index);
+    if(index!==this.active())return;
+    const players=this.videos();
+    for(let step=1;step<=players.length;step++){
+      const next=(index+step)%players.length;
+      if(this.failed.has(next))continue;
+      this.active.set(next);
+      const player=players[next].nativeElement;
+      player.currentTime=0;
+      void player.play().catch(error=>{
+        if(error.name==='NotAllowedError')this.videoError.set(true);
+        else if(error.name!=='AbortError'&&player.isConnected)this.advance(next,true);
+      });
+      return;
+    }
+    this.videoError.set(true);
+  }
+
+  chooseVideos(input:HTMLInputElement){
+    const files=Array.from(input.files??[]);
+    input.value='';
+    if(files.length)this.setClips(files.map(file=>URL.createObjectURL(file)));
+  }
+
+  setClips(list=scenes){
+    if(list===this.clips()){
+      this.failed.clear();
+      this.videoError.set(false);
+      this.advance(this.active());
+      return;
+    }
+    this.releaseClips();
+    this.failed.clear();
+    this.videoError.set(false);
+    this.active.set(0);
+    this.visible.set(0);
+    this.clips.set(list);
+  }
+
+  private releaseClips(){
+    for(const url of this.clips())if(url.startsWith('blob:'))URL.revokeObjectURL(url);
+  }
+
+  @HostListener('document:pointermove')
+  @HostListener('document:keydown')
+  @HostListener('document:pointerdown')
+  showControls(){
+    this.controls.set(true);
+    clearTimeout(this.controlsTimer);
+    this.controlsTimer=setTimeout(()=>this.controls.set(false),3800);
+  }
+
+  @HostListener('document:fullscreenchange')
+  updateFullscreen(){this.fullscreen.set(!!document.fullscreenElement);}
+
+  async toggleFullscreen(){
+    this.notice.set('');
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    }catch{this.notice.set('Use the browser fullscreen menu.');}
+  }
+
+  async toggleSound(){
+    this.notice.set('');
+    try{
+      this.audio??=new AudioContext();
+      if(this.muted()){
+        await this.audio.resume();
+        this.muted.set(false);
+        this.chime(true);
+      }else{
+        this.muted.set(true);
+        await this.audio.close();
+        this.audio=undefined;
+      }
+    }catch{this.notice.set('Allow sound in this browser and try again.');}
+  }
+
+  private chime(preview=false){
+    if(!this.audio||this.muted())return;
+    const ctx=this.audio;
+    const notes=preview?[784]:[392,493.88,587.33,784,987.77,1174.66,1568];
+    notes.forEach((frequency,i)=>{
+      const start=ctx.currentTime+i*.115;
+      for(const harmonic of [1,2.01]){
+        const bell=ctx.createOscillator();
+        const gain=ctx.createGain();
+        bell.frequency.value=frequency*harmonic;
+        gain.gain.setValueAtTime(0,start);
+        gain.gain.linearRampToValueAtTime(.13/(harmonic**2),start+.012);
+        gain.gain.exponentialRampToValueAtTime(.0001,start+2.4/harmonic);
+        bell.connect(gain).connect(ctx.destination);
+        bell.start(start);
+        bell.stop(start+2.5);
+      }
+    });
+  }
+
+  ngOnDestroy(){
+    this.destroyed=true;
+    clearTimeout(this.pollTimer);
+    clearTimeout(this.controlsTimer);
+    clearTimeout(this.slideTimer);
+    this.releaseClips();
+    void this.audio?.close();
+  }
+}
