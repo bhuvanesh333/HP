@@ -25,6 +25,9 @@ class TreasureHuntHatAgent(HatAgent):
                 if turn['action'] == 'completed':
                     self.ai.display.publish('completion', key=('completion', session_id, request_id),
                                             house=turn['house'], challenge=1)
+                elif turn['action'] == 'dobby_released':
+                    hunt.release(turn['house'])  # Opens the Join QR.
+                    self.ai.display.publish('release', key=('release', session_id, request_id), house=turn['house'])
                 config, recent = hunt.model_context(session_id, request_id, turn)
                 fixed = turn.get('fixed_reply')
                 result['response'] = fixed if fixed and latin_text(fixed) else await self.generate_reply(config, turn, recent)

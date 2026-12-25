@@ -171,3 +171,7 @@ select{padding:10px;border:1px solid var(--line);border-radius:4px;background:va
 
 
 .hardware{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding:12px;background:#111c15;border:1px solid var(--line);border-radius:7px;margin-bottom:20px;text-decoration:none}.hardware span{font-size:12px;color:var(--muted)}
+.chat-page .workspace .qr-link{padding:11px 18px;border:1px solid #8a6a35;border-radius:5px;color:#5c4520;text-decoration:none;font-weight:600}
+@media print{body{background:#fff}body::before{display:none}}
+.chat-page .workspace .hunt-progress .restart{display:block;min-height:32px;margin-top:6px;padding:4px 12px;color:#873a29;border-color:#873a2966;background:transparent}
+.chat-page .workspace .all-houses td{border-top:2px solid #9c855e80;font-weight:600}

@@ -87,6 +87,6 @@
   },
   "challenge_2_configuration": {
     "unlock_after": "challenge_1",
-    "completion_rule": "Organizer release followed by a matching house QR and private release code."
+    "completion_rule": "Dobby enters the number on the house socks to be released, joins the house's phones with the Join QR, then scans the matching house QR."
   }
 }

@@ -45,6 +45,7 @@ All routes except health require `Authorization: Bearer <ADMIN_TOKEN>`. Swagger 
 | `GET /api/v1/chat/participants` | List group assignments |
 | `GET /api/v1/chat/treasure-hunt/progress` | List four houses' challenge statuses without clues or answers |
 | `PATCH /api/v1/chat/treasure-hunt/progress` | Edit Challenge 1 for one house or restart all four |
+| `POST /api/v1/chat/treasure-hunt/restart` | Restart challenge 1, 2 or 3 for one house or `all` |
 | `PATCH /api/v1/chat/participants/{person_id}` | Update a person by unique ID |
 | `DELETE /api/v1/chat/participants/{person_id}` | Delete a person and free their group |
 | `GET /api/v1/audio/files/{audio_id}` | Play or download the MP3 |
@@ -125,17 +126,33 @@ An administrator can send `{"house":"gryffindor","status":"in_progress"}` to the
 
 ### Free Dobby
 
-Edit each house's `challenge_2.json` in `data/treasure_hunt/houses`. Replace the example `qr_location`, matching `hints` and mobile-only `next_clue`. Prepare the socks and any follow-up props.
+Edit each house's `challenge_2.json` in `data/treasure_hunt/houses`. Replace the example `qr_location`, matching `hints` and the `next_clue` shown after a scan. Write each house's four-digit `socks_number` on its socks. Prepare any follow-up props.
 
-On trusted event Wi-Fi, use the PC's actual LAN address and the same port as the main server.
+In Chat choose Treasure hunt, then open QR codes (`/qr-codes`). Check that the phone address is this PC's address on the trusted event Wi-Fi, with the main server's port. Click Generate QR codes, choose a house, then print or download its eight codes. Each code shows where to hide it. To print every house on one sheet instead, run:
 
 ```
 uv run --extra voice python print_codes.py http://192.168.31.133:4020
 ```
 
-Print the private `.env.codes.html` sheet and hide each card at its matching location. Reprint after a server address, port or database change. Chat, the projector and scans share TCP 4020.
+Everyone who scans must join the same Wi-Fi as this PC. Mobile data cannot reach it. Turn off guest or client isolation on that Wi-Fi.
 
-Open /display before Challenge 1 ends. Use Select group to revisit the rules. In Chat choose Treasure hunt and New team for each visit. Have Dobby name the house and request hints. After the socks return, click Confirm socks and give the private code only to Dobby. Scanning the matching QR and entering that code reveals the next clue. Rescans with the code reopen it. Reopening Challenge 1 invalidates the release code.
+The print command writes the private `.env.codes.html` sheet. Hide each QR code at its matching location. Reprint after a server address, port or database change. Chat, the projector and scans share TCP 4020.
+
+On /display click House progress to see every house with only its current challenge. Close returns to the normal scene. The next challenge appears after the current one is complete, and Previous challenge shows the finished one. In Chat choose Treasure hunt and New team for each visit. Have Dobby name the house and request hints. When the socks return, Dobby clicks Dobby's socks on the house card and enters the number on them. Dobby can also tell it to the Hat in the same visit. The correct number releases Dobby and the projector announces it. Another house's number does not work. Confirm socks in the progress table is an organizer backup. Scanning the matching QR then completes Challenge 2 at once. The projector announces the completed house, and only the phone shows the next clue. Rescans reopen it. A scan before release completes nothing. Reopening Challenge 1 cancels the release.
+
+### Join phones
+
+Releasing Dobby shows that house's Join QR on the projector for two minutes. Up to five phones scan it, and Done closes it early. A joined phone can scan only its own house's codes. Other phones are refused and see no clue. To show a new Join QR, open House progress, choose Join phones and enter the socks PIN. In Chat, Reset beside the phone count removes a house's phones. Restarting or reopening Challenge 1 also removes them.
+
+A phone remembers its house for the address in the QR code. The Join QR uses the address from the last generated QR codes, so generate them again after a network change.
+
+### Voldemort's Seven Lives
+
+Dobby's house scan starts Challenge 3 and lists seven clues on that phone. Edit each clue and `qr_location` in the house's `challenge_3.json`. The names, weapons and correct matches are in `shared/challenge_3.json`. The sample locations must match your venue before play.
+
+The QR codes page lists each house's seven Horcrux codes beside its Dobby code. Hide each at its `qr_location`. Every scan adds that Horcrux to the house, and the projector shows all that house has found. A code works only for its own house and only after Dobby's scan.
+
+With all seven found, the house returns to the projector, opens House progress and chooses Destroy the Horcruxes. Players drag a weapon onto each Horcrux. One wrong match clears every match, and they start again. Seven correct matches complete the challenge. Reopening Challenge 1 or restarting clears Challenge 3.
 
 ## Tests
 

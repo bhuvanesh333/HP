@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from app.domain.models import House
 
 
-from fastapi import FastAPI, HTTPException, WebSocket
+from fastapi import Cookie, FastAPI, HTTPException, Response, WebSocket
 from app.api.headset import headset
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,7 +21,6 @@ from app.infrastructure.device import DeviceBridge
 class Scan(BaseModel):
     house: House
     token: str = Field(pattern=r'^[a-zA-Z0-9_-]{32}$')
-    pin: str = Field(pattern=r'^[0-9]{8}$')
 
 
 class FrontendFiles(StaticFiles):
@@ -66,17 +65,32 @@ def create_app(settings=None):
         return FileResponse(Path(__file__).with_name('dobby.html'))
 
     @app.post('/api/v1/dobby')
-    async def verify(body: Scan):
+    async def verify(body: Scan, hunt_phone: str | None = Cookie(None)):
         async with ai.agents['treasure_hunt'].lock:
-            clue, fresh = ai.treasure_hunt.scan(body.house, body.token, body.pin)
+            clue, fresh = ai.treasure_hunt.scan(body.house, body.token, hunt_phone)
             if fresh:
                 ai.display.publish('completion', house=body.house, challenge=2)
-            return {'clue': clue}
+            return {'clue': clue, 'horcruxes': ai.treasure_hunt.phone_clues(body.house)}
+
+    @app.post('/api/v1/dobby/join')
+    def join(body: Scan, response: Response, hunt_phone: str | None = Cookie(None)):
+        phone = ai.treasure_hunt.join_phone(body.house, body.token, hunt_phone)
+        response.set_cookie('hunt_phone', phone, max_age=7 * 86400, path='/api/v1/dobby', httponly=True, samesite='lax')
+        return {'house': body.house}
+
+    @app.post('/api/v1/dobby/horcrux')
+    async def horcrux(body: Scan, hunt_phone: str | None = Cookie(None)):
+        async with ai.agents['treasure_hunt'].lock:
+            name, found, fresh = ai.treasure_hunt.find_horcrux(body.house, body.token, hunt_phone)
+            if fresh:
+                ai.display.publish('horcrux', house=body.house, name=name, found=found)
+            return {'name': name, 'horcruxes': ai.treasure_hunt.phone_clues(body.house)}
 
     app.include_router(create_router(ai,settings,app.state.device))
     web = Path(__file__).resolve().parents[2] / 'hp_frontend/dist/hp-frontend/browser'
     if (web / 'index.html').is_file():
         @app.get('/arduino', include_in_schema=False)
+        @app.get('/qr-codes', include_in_schema=False)
         @app.get('/chat', include_in_schema=False)
         @app.get('/display', include_in_schema=False)
         def angular_page():

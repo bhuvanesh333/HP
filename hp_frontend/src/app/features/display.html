@@ -1,11 +1,11 @@
-<main aria-label="Projector display" [class.quiet]="!controls()&&!panel()" [class.speaking]="current()" [class.custom]="clips()[0].startsWith('blob:')">
+<main aria-label="Projector display" [class.quiet]="!controls()&&!board()&&!game()" [class.speaking]="current()" [class.custom]="clips()[0].startsWith('blob:')">
   @for(clip of clips();track clip;let i=$index){
     <video #scene [src]="clip" [muted]="true" muted playsinline [autoplay]="$first"
       [preload]="$first?'auto':'metadata'" [class.visible]="visible()===i"
       (playing)="visible.set(i)" (ended)="advance(i)" (error)="advance(i,true)" aria-hidden="true"></video>
   }
   <div class="shade"></div>
-  @if(!panel()&&!current()&&!nearby()&&!clips()[0].startsWith('blob:')){
+  @if(!board()&&!current()&&!nearby()&&!clips()[0].startsWith('blob:')){
     <div class="intro" aria-hidden="true">
       <svg viewBox="-85 -85 170 170" fill="none" stroke="currentColor">
         <circle r="70" stroke-width=".6"/><circle r="54" stroke-width=".7"/>
@@ -20,22 +20,29 @@
     </div>
   }
   <section aria-live="polite" aria-atomic="true">
-    @if(nearby()&&!panel()&&!current()){
+    @if(nearby()&&!board()&&!current()){
       <article>
         <p>✦ The Sorting Hat ✦</p>
         <blockquote>A wizard is approaching!</blockquote>
       </article>
     }
     @for(slide of current() ? [current()!] : [];track slide){
-      <article [attr.data-house]="slide.house" [class.victory]="slide.kind==='completion'">
-        @if(slide.kind==='completion'){
+      <article [attr.data-house]="slide.house" [class.victory]="slide.kind!=='reply'">
+        @if(slide.kind!=='reply'){
           <div class="burst" aria-hidden="true">
             @for(spark of sparks;track $index){
               <i [style.--angle]="spark.angle" [style.--distance]="spark.distance" [style.animation-delay]="spark.delay"></i>
             }
           </div>
-          <p>✦ &nbsp; Challenge {{slide.challenge}} complete &nbsp; ✦</p>
+          <p>✦ &nbsp; {{slide.kind==='horcrux'?slide.name+' found':slide.kind==='release'?'Dobby released':slide.challenge===3?'Voldemort is defeated':'Challenge '+slide.challenge+' complete'}} &nbsp; ✦</p>
           <h1>{{slide.house}}</h1>
+          @if(slide.kind==='horcrux'){
+            <ul class="finds">
+              @for(item of catalogue().horcruxes;track item.id){
+                <li [class.missing]="!slide.found.includes(item.id)"><span aria-hidden="true">{{slide.found.includes(item.id)?icons[item.id]:'?'}}</span>{{slide.found.includes(item.id)?item.name:'Not found'}}</li>
+              }
+            </ul>
+          }
         }@else{
           <p>The Sorting Hat @if(slide.house){ · {{slide.house}}}</p>
           <blockquote [class.long]="slide.text.length>85">{{slide.text}}</blockquote>
@@ -44,48 +51,85 @@
       </article>
     }
   </section>
-  @if(panel()&&!current()){
-    <div class="quest">
-      <header>Treasure hunt &middot; Challenge 2</header>
-      @if(panel()==='groups'){
-        <h2>Select your group</h2>
+  @if(!board()&&!current()&&!joining()){
+    <button class="revisit" (click)="openBoard()">House progress</button>
+  }
+  @if(board()&&!current()){
+    <div class="board" role="region" aria-label="House progress">
+      <header>{{nearby()?'A wizard is approaching!':'Treasure hunt'}}</header>
+      <ul>
         @for(team of groups();track team.house){
-          <button class="team" [disabled]="team.challenge_2.status==='locked'" (click)="openPanel(team.house)">
-            {{team.house}} &middot; {{team.challenge_2.status==='unlocked'?'In progress':team.challenge_2.status}}
-          </button>
-        }
-        <p>Complete Challenge 1 to unlock your clue.</p>
-      }@else{
-        <h2>{{panel()}} &middot; Free Dobby</h2>
-        @if(tab()!=='rules'){
-          <div class="verse">A loyal elf is bound to stay, until a gift sets him on his way.<br>
-          Find the socks, break the spell, and seek the secrets the Hat will tell.</div>
-        }
-        @if(tab()!=='clue'){
-          <ol>
-            <li>Choose one of your five players to be Dobby.</li>
-            <li>Four players search for the socks. Dobby stays in this room.</li>
-            <li>Dobby, tell the Hat your house, then ask for QR hints while you wait.</li>
-            <li>Bring the socks back to Dobby. The organizer gives Dobby a private code.</li>
-            <li>Only Dobby may now leave to find and scan your house QR.</li>
-            <li>Enter the code on that phone to reveal the next clue. Other houses' codes won't work.</li>
-          </ol>
-        }
-        <button (click)="tab.set('clue')">View clue</button>
-        <button (click)="tab.set('rules')">View rules</button>
-        <button (click)="tab.set('both')">Show both</button>
-      }
-      <button (click)="openPanel(panel()==='groups'?'':'groups')">Back</button>
-      @if(panel()!=='groups'){<button (click)="openPanel('')">Close</button>}
+          @let step=shown(team);
+          @let past=step<ongoing(team);
+          <li [attr.data-house]="team.house">
+            <h2>{{team.house}}</h2>
+            <h3>Challenge {{step}}</h3>
+            <strong>{{step===1?'Reveal the Hidden Spell':step===2?'Free Dobby':"Voldemort's Seven Lives"}}</strong>
+            @if(past){
+              <p class="state done">✦ Completed</p>
+            }@else if(step===1){
+              <p class="state">{{team.challenge_1.status==='locked'?'Not started':'In progress'}}</p>
+              <p>{{team.challenge_1.status==='locked'?'Tell the Hat your house to begin.':'Follow your papers, then tell the Hat your spell.'}}</p>
+            }@else if(step===2){
+              @if(team.challenge_2.status==='completed'){
+                <p class="state done">✦ Completed</p>
+              }@else if(team.challenge_2.released){
+                <p class="state done">✦ Dobby released</p>
+                <p>Only Dobby may go now. Find your house QR code and scan it with a joined phone.</p>
+                <button (click)="openPin(team.house)">Join phones</button>
+              }@else{
+                <p class="state">In progress</p>
+                <p>A loyal elf is bound to stay, until a gift sets him on his way.</p>
+                <p>Choose one Dobby, who stays here and asks the Hat for hints. The other four find the socks and bring them back.</p>
+                <button class="socks" (click)="openPin(team.house)">Dobby's socks</button>
+              }
+            }@else{
+              @if(team.challenge_3.status==='completed'){
+                <p class="state done">✦ {{winner()===team.house?'Winner! ':''}}Voldemort is defeated</p>
+              }@else{
+                <p class="state">{{team.challenge_3.found.length}} of 7 found</p>
+              }
+              <ul class="found">
+                @for(item of catalogue().horcruxes;track item.id){
+                  @if(team.challenge_3.found.includes(item.id)){<li>{{icons[item.id]}} {{item.name}}</li>}
+                }
+              </ul>
+              @if(team.challenge_3.status!=='completed'){
+                @if(team.challenge_3.found.length===7&&catalogue().weapons.length){
+                  <button class="socks" (click)="game.set(team)">Destroy the Horcruxes</button>
+                }@else{<p>Follow the clues on Dobby's phone and scan every Horcrux.</p><button (click)="openPin(team.house)">Join phones</button>}
+              }
+            }
+            <div class="past">
+              @if(step>1){<button (click)="turn(team.house,1)">Previous challenge</button>}
+              @if(past){<button (click)="turn(team.house,-step)">Current challenge</button>}
+            </div>
+          </li>
+        }@empty{<li class="loading">Loading houses…</li>}
+      </ul>
+      <button class="close" (click)="board.set(false)">Close</button>
+    </div>
+  }
+  @if(game();as team){
+    <app-horcrux-game [house]="team.house" [catalogue]="catalogue()" [already]="team.challenge_3.killed"
+      (closed)="finishGame()" (won)="finishGame()" />
+  }
+  @if(joining()&&!board()&&!game()&&!pinHouse()&&(!current()||current()!.kind==='reply')){<app-join-phones (progress)="openBoard()" />}
+  @if(pinHouse()){
+    <div class="pin" (keydown.escape)="pinHouse.set('');$event.stopPropagation()">
+      <form role="dialog" aria-modal="true" aria-labelledby="pin-title" (submit)="$event.preventDefault();submitPin(pin)">
+        <h2 id="pin-title">{{pinHouse()}} &middot; Dobby's socks</h2>
+        <label for="socks-pin">Enter the PIN</label>
+        <input #pin id="socks-pin" type="text" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required>
+        <p role="alert">{{pinError()}}</p>
+        <button type="submit" [disabled]="pinBusy()">{{pinBusy()?'Checking…':released(pinHouse())?'Show Join QR':'Release Dobby'}}</button>
+        <button type="button" (click)="pinHouse.set('')">Cancel</button>
+      </form>
     </div>
   }
   @if(offline()){<small role="status">Reconnecting to the Hat…</small>}
   @if(videoError()){<button class="retry" (click)="setClips()">Play built-in scenes</button>}
-  @if(!panel()&&!current()){
-    <button class="revisit" (click)="openPanel('groups')">Select group</button>
-  }
   <div class="tools" role="group" aria-label="Projector controls">
-    @if(panel()||current()){<button (click)="openPanel('groups')">Select group</button>}
     @if(notice()){<span role="status">{{notice()}}</span>}
     <input #picker type="file" accept="video/*" multiple hidden (change)="chooseVideos(picker)">
     <button (click)="picker.click()">Choose videos</button>

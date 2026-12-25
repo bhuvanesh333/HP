@@ -125,7 +125,7 @@ def test_only_chat_and_device_routes_are_registered(chat):
     client,app,calls=chat
     assert client.get('/api/v1/health').json()=={'status':'ok'}
     paths=set(app.openapi()['paths'])
-    assert paths=={'/api/v1/device/lips','/api/v1/chat/transcribe','/api/v1/dobby','/api/v1/chat/treasure-hunt/release/{house}','/api/v1/health','/api/v1/chat/session','/api/v1/chat/audio','/api/v1/audio/files/{audio_id}','/api/v1/chat/participants','/api/v1/chat/participants/{person_id}','/api/v1/chat/treasure-hunt/progress',
+    assert paths=={'/api/v1/device/lips','/api/v1/chat/transcribe','/api/v1/dobby','/api/v1/dobby/horcrux','/api/v1/chat/treasure-hunt/restart','/api/v1/dobby/join','/api/v1/chat/treasure-hunt/join','/api/v1/chat/treasure-hunt/join/{house}','/api/v1/chat/treasure-hunt/phones/{house}/reset','/api/v1/chat/treasure-hunt/horcruxes','/api/v1/chat/treasure-hunt/horcruxes/{house}','/api/v1/chat/treasure-hunt/qr-zip','/api/v1/chat/treasure-hunt/release/{house}','/api/v1/chat/treasure-hunt/socks/{house}','/api/v1/chat/treasure-hunt/qr','/api/v1/chat/treasure-hunt/qr/{house}','/api/v1/health','/api/v1/chat/session','/api/v1/chat/audio','/api/v1/audio/files/{audio_id}','/api/v1/chat/participants','/api/v1/chat/participants/{person_id}','/api/v1/chat/treasure-hunt/progress',
                    '/api/v1/display/events','/api/v1/device/playback','/api/v1/device/status','/api/v1/device/talking','/api/v1/device/messages'}
     assert not any(getattr(route,'path','').startswith('/ws') for route in app.routes)
     for path in ['/api/v1/hat/status','/api/v1/groups','/api/v1/participants','/api/v1/audio/library']:

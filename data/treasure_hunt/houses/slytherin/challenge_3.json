@@ -1,0 +1,32 @@
+{
+  "horcruxes": {
+    "diary": {
+      "qr_location": "Under the sofa cushion",
+      "clue": "I am soft, and I hold everyone who is tired. Lift me."
+    },
+    "ring": {
+      "qr_location": "Behind a photo frame",
+      "clue": "I keep one moment still forever. Look behind me."
+    },
+    "locket": {
+      "qr_location": "Under the doormat",
+      "clue": "Everyone steps on me before they enter."
+    },
+    "cup": {
+      "qr_location": "On the shoe rack",
+      "clue": "Pairs sleep on me while their owners walk barefoot."
+    },
+    "diadem": {
+      "qr_location": "Beside the air conditioner remote holder",
+      "clue": "My tiny buttons command the cold wind."
+    },
+    "harry": {
+      "qr_location": "On the back of the television",
+      "clue": "I show a hundred worlds on one face. Look at my back."
+    },
+    "nagini": {
+      "qr_location": "Behind the speaker",
+      "clue": "I have no mouth, but the whole room hears me. Look behind me."
+    }
+  }
+}

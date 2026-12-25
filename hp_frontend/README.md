@@ -19,7 +19,7 @@ Microphone permission is unnecessary. LAN HTTP works for typed chat; use HTTPS f
 1. Choose **Settings → Open projector display** in chat. Move the new window to the projector. On another computer, open the same site at `/display` and sign in there.
 2. Click **Enable sound** once to hear a preview, then **Fullscreen**. Controls hide after a few seconds. Move the pointer or press a key to bring them back.
 3. The three muted 12-second scenes in `public/video` loop automatically. **Choose videos** accepts multiple browser-compatible clips from the projector computer. They stay local and play without the title overlay. **Built-in scenes** or a reload restores the default playlist. Re-enable sound after a reload.
-4. Keep using `/chat` as usual. The display receives new Hat replies from all chat modes. Voice playback stays in chat. Completing Challenge 1 by spell or by manually setting a house to **Completed** triggers a house animation and a chime. A common restart clears the announcement.
+4. Keep using `/chat` as usual. The display receives new Hat replies from all chat modes. Voice playback stays in chat. Click **House progress** to show all four houses. Completing Challenge 1 by spell or by manually setting a house to **Completed** triggers a house animation and a chime. A common restart clears the announcement.
 
 ## Chat modes
 
@@ -33,7 +33,7 @@ In **Treasure hunt**, say your house once. Ask for help with a paper or puzzle, 
 
 Replace the sample clues, locations, cards, hints and spells in [each house’s treasure hunt folder](../data/treasure_hunt/README.md) before the event. The AI writes every reply. After a team identifies its house, the hat can refer to that house's recent conversations and continue its previous hints even after **New team** or a reload. Earlier visits stay off the screen. The backend checks spells and saves progress. Challenge 2 mechanics remain unconfigured.
 
-Under **Challenge progress**, choose **Edit** beside a house, select **In progress** or **Completed**, and press **Save**. Completion unlocks Challenge 2. Reopening locks it again. **Restart Challenge 1 for all** starts a fresh round for all four houses. Restart resets attempts and hints, keeps saved transcripts out of the new round and preserves sorting assignments.
+Under **Challenge progress**, choose **Edit** beside a house, select **In progress** or **Completed**, and press **Save**. Completion unlocks Challenge 2. Reopening locks it again. **Restart** under a challenge starts it again for that house, and **Restart for all** in the last row does so for every house that reached it. Later challenges lock and earlier ones stay complete. Challenge 1 clears the whole round. Challenge 2 also removes joined phones. Challenge 3 clears Horcruxes and keeps the phones. Saved transcripts and sorting assignments stay.
 
 ## Connections
 

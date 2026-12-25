@@ -3,10 +3,11 @@
   "unlock_after": "challenge_1",
   "title": "Free Dobby",
   "start_message": "Choose one Dobby. Four teammates must find the socks. Dobby, stay here and tell me your house for a hint.",
+  "socks_number": "1986",
   "qr_location": "On the large plant pot",
   "hints": [
     "I drink without a cup and grow without a spell.",
     "Look below the leaves, near the soil."
   ],
-  "next_clue": "Gather your house at the starting point and ask the organizer for the sealed envelope marked Hufflepuff."
+  "next_clue": "Voldemort has seven lives. Gather your whole house, then use these clues to find and scan all seven Horcruxes."
 }

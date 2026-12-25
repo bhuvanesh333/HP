@@ -1,0 +1,58 @@
+{
+  "title": "Voldemort's Seven Lives",
+  "weapons": [
+    {
+      "id": "fang",
+      "name": "Basilisk Fang"
+    },
+    {
+      "id": "sword",
+      "name": "Sword of Gryffindor"
+    },
+    {
+      "id": "fiendfyre",
+      "name": "Fiendfyre"
+    },
+    {
+      "id": "avada",
+      "name": "Avada Kedavra"
+    }
+  ],
+  "horcruxes": [
+    {
+      "id": "diary",
+      "name": "Tom Riddle's Diary",
+      "weapon": "fang"
+    },
+    {
+      "id": "ring",
+      "name": "Marvolo Gaunt's Ring",
+      "weapon": "sword"
+    },
+    {
+      "id": "locket",
+      "name": "Slytherin's Locket",
+      "weapon": "sword"
+    },
+    {
+      "id": "cup",
+      "name": "Hufflepuff's Cup",
+      "weapon": "fang"
+    },
+    {
+      "id": "diadem",
+      "name": "Ravenclaw's Diadem",
+      "weapon": "fiendfyre"
+    },
+    {
+      "id": "harry",
+      "name": "Harry Potter",
+      "weapon": "avada"
+    },
+    {
+      "id": "nagini",
+      "name": "Nagini",
+      "weapon": "sword"
+    }
+  ]
+}

@@ -20,7 +20,11 @@ Choose a house and open the paper you want to change. The current clues and spel
 
 - In `puzzle.json`, edit puzzle set locations, card faces, positions and `assembly.hints`.
 - In `spell.json`, edit `completion_spell` and `spell_hints`. Make sure the assembled card backs still spell the answer.
-- Each house also has `house.json` for its name and aliases and `challenge_2.json` for the next challenge. Edit the sample QR locations, hints and next clues before play. See the backend README for printing.
+- Each house also has `house.json` for its name and aliases and `challenge_2.json` for the next challenge. Edit the sample QR locations, hints and next clues before play. Write each house's `socks_number` on its socks. Use four digits and a different number for each house. See the backend README for printing.
+
+## Challenge 3
+
+Edit the seven clues and QR locations in each house's `challenge_3.json`. Names and correct weapons are in [Challenge 3](shared/challenge_3.json). Keep every `id` unchanged.
 
 ## Shared files
 

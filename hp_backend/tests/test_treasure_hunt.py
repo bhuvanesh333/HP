@@ -1,10 +1,14 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from shutil import copytree
 from uuid import uuid4
+from app.infrastructure import phones as phones_module
+from zipfile import ZipFile
 
 import httpx
 import pytest
+import qrcode
 from fastapi.testclient import TestClient
 
 from app.core.config import DEFAULT_HUNT_CONFIG, Settings
@@ -160,7 +164,7 @@ def test_house_and_spell_complete_only_that_house_and_survive_restart(hunt, hous
     for other in config['houses']:
         assert progress(client, other)['challenge_1']['status'] == ('completed' if other == house else 'locked')
     restored = TreasureHunt(app.state.ai.treasure_hunt.path, app.state.ai.treasure_hunt.config_path)
-    assert next(row for row in restored.progress() if row['house'] == house) == state
+    assert next(row for row in restored.progress() if row['house'] == house) == {**state, 'phones': 0}
     assert client.get('/api/v1/chat/participants').json() == []
 
 
@@ -459,7 +463,7 @@ def test_admin_edits_one_house_and_restarts_all_without_losing_transcripts(hunt)
     assert len(restarted) == 4
     for team in restarted.values():
         assert team['challenge_1'] == {'status': 'locked', 'completed_at': None, 'spell_attempt_count': 0}
-        assert team['challenge_2'] == {'status': 'locked', 'completed_at': None}
+        assert team['challenge_2'] == {'status': 'locked', 'completed_at': None, 'released': False}
         assert team['active_challenge_id'] is None
     service = app.state.ai.treasure_hunt
     with service.connect() as db:
@@ -482,6 +486,130 @@ def test_progress_edits_require_admin_and_valid_target(hunt):
     assert all(row['challenge_1']['status'] == 'locked' for row in client.get(url).json())
 
 
+def join(client, game, house):
+    client.cookies.clear()
+    token = next(item['token'] for item in game.open_joins() if item['house'] == house)
+    return client.post('/api/v1/dobby/join', json=dict(house=house, token=token))
+
+
+def test_only_joined_phones_scan(hunt):
+    client, app, _, _ = hunt
+    game = app.state.ai.treasure_hunt
+    admin = '/api/v1/chat/treasure-hunt'
+    scan = lambda house, item='dobby': client.post(
+        '/api/v1/dobby' + ('' if item == 'dobby' else '/horcrux'), json=dict(house=house, token=game.house_token(house, item)))
+    phones = lambda: {row['house']: row['phones'] for row in game.progress()}
+    assert client.get('/api/v1/display/events').json()['joining'] is False
+    for house in ['gryffindor', 'slytherin']:
+        game.edit_challenge_one(house, 'completed')
+        client.post(f'{admin}/release/{house}')
+    assert client.get('/api/v1/display/events').json()['joining'] is True
+    client.get(admin + '/qr/gryffindor', params={'origin': 'http://192.168.1.5:4020/'})
+    shown = client.get(admin + '/join').json()
+    assert [item['house'] for item in shown] == ['gryffindor', 'slytherin'] and 'token' not in shown[0]
+    assert shown[0]['origin'] == 'http://192.168.1.5:4020' and shown[0]['image'].startswith('data:image/png')
+    # A phone without a house gets no clue.
+    reply = scan('gryffindor')
+    assert reply.status_code == 403 and 'Join Gryffindor first' in reply.text
+    assert join(client, game, 'gryffindor').status_code == 200
+    token = {item['house']: item['token'] for item in game.open_joins()}
+    again = client.post('/api/v1/dobby/join', json=dict(house='gryffindor', token=token['gryffindor']))
+    assert again.status_code == 200 and phones()['gryffindor'] == 1
+    assert client.post('/api/v1/dobby/join', json=dict(house='slytherin', token=token['slytherin'])).status_code == 409
+    # Another house's code neither counts nor shows a clue.
+    reply = scan('slytherin')
+    assert reply.status_code == 403 and 'not your QR code' in reply.text and 'horcruxes' not in reply.json()
+    assert progress(client, 'slytherin')['challenge_2']['status'] == 'unlocked'
+    assert scan('gryffindor').status_code == 200
+    first = client.cookies.get('hunt_phone')
+    assert join(client, game, 'slytherin').status_code == 200
+    assert scan('slytherin').status_code == 200
+    assert scan('gryffindor', 'cup').status_code == 403
+    assert progress(client)['challenge_3']['found'] == []
+    for _ in range(4):
+        assert join(client, game, 'gryffindor').status_code == 200
+    assert join(client, game, 'gryffindor').status_code == 409 and phones()['gryffindor'] == 5
+    # A new code replaces the old one, and Done closes it.
+    client.post(f'{admin}/release/gryffindor')
+    assert client.post('/api/v1/dobby/join', json=dict(house='gryffindor', token=token['gryffindor'])).status_code == 403
+    assert client.delete(f'{admin}/join/gryffindor').status_code == 204
+    assert [item['house'] for item in game.open_joins()] == ['slytherin']
+    assert client.post(f'{admin}/phones/gryffindor/reset').status_code == 204 and phones()['gryffindor'] == 0
+    client.cookies.set('hunt_phone', first)
+    assert scan('gryffindor', 'cup').status_code == 403
+    game.edit_challenge_one('all', 'restart')
+    assert not any(phones().values()) and game.open_joins() == []
+    client.cookies.clear()
+    client.headers.pop('Authorization')
+    for method, path in [('get', '/join'), ('delete', '/join/gryffindor'), ('post', '/phones/gryffindor/reset')]:
+        assert getattr(client, method)(admin + path).status_code == 401
+
+
+def test_admin_restarts_each_challenge(hunt):
+    client, app, _, config = hunt
+    game, feed = app.state.ai.treasure_hunt, app.state.ai.display
+    restart = lambda house, number: client.post('/api/v1/chat/treasure-hunt/restart', json=dict(house=house, challenge=number))
+    post = lambda path, item: client.post(path, json=dict(house='gryffindor', token=game.house_token('gryffindor', item)))
+    weapons = {item['id']: item['weapon'] for item in config['challenge_3']['horcruxes']}
+    def finish_two():
+        game.release('gryffindor')
+        assert join(client, game, 'gryffindor').status_code == 200
+        assert post('/api/v1/dobby', 'dobby').status_code == 200
+    for number in [2, 3]:
+        assert restart('gryffindor', number).status_code == 409 and restart('all', number).status_code == 409
+    game.edit_challenge_one('gryffindor', 'completed')
+    game.edit_challenge_one('slytherin', 'completed')
+    other = progress(client, 'slytherin')
+    finish_two()
+    for item in weapons:
+        assert post('/api/v1/dobby/horcrux', item).status_code == 200
+    for item, weapon in weapons.items():
+        game.strike('gryffindor', item, weapon)
+    assert progress(client)['challenge_3']['status'] == 'completed'
+    cursor = feed.sequence
+    assert restart('gryffindor', 3).status_code == 200
+    team = progress(client)
+    assert team['challenge_3'] == {'status': 'unlocked', 'completed_at': None, 'found': [], 'killed': []}
+    assert team['challenge_2']['status'] == 'completed' and team['phones'] == 1
+    assert post('/api/v1/dobby/horcrux', 'cup').status_code == 200
+    assert restart('gryffindor', 2).status_code == 200
+    team = progress(client)
+    assert team['challenge_1']['status'] == 'completed' and team['active_challenge_id'] == 'challenge_2'
+    assert team['challenge_2'] == {'status': 'unlocked', 'completed_at': None, 'released': False}
+    assert team['challenge_3']['status'] == 'locked' and team['phones'] == 0
+    assert post('/api/v1/dobby', 'dobby').status_code == 409
+    finish_two()
+    assert restart('gryffindor', 1).status_code == 200
+    team = progress(client)
+    assert team['challenge_1']['status'] == team['challenge_2']['status'] == team['challenge_3']['status'] == 'locked'
+    # One house's restart never touches another house.
+    assert progress(client, 'slytherin') == other
+    clears = [e for e in feed.read(cursor)['events'] if e['kind'] == 'clear']
+    assert [e['houses'] for e in clears] == [['gryffindor']] * 3
+    # For all restarts only the houses that reached the challenge.
+    assert restart('all', 2).status_code == 200
+    assert feed.read(feed.sequence - 1)['events'][0]['houses'] == ['slytherin']
+    assert progress(client)['challenge_1']['status'] == 'locked'
+    assert restart('all', 1).status_code == 200
+    assert 'houses' not in feed.read(feed.sequence - 1)['events'][0]
+    for house, number in [('muggle', 1), ('gryffindor', 4), ('gryffindor', 0)]:
+        assert restart(house, number).status_code == 422
+    client.headers.pop('Authorization')
+    assert restart('all', 1).status_code == 401
+
+
+def test_join_code_expires(hunt, monkeypatch):
+    client, app, _, _ = hunt
+    game = app.state.ai.treasure_hunt
+    game.edit_challenge_one('gryffindor', 'completed')
+    game.release('gryffindor')
+    token = game.open_joins()[0]['token']
+    now = phones_module.time.time()
+    monkeypatch.setattr(phones_module.time, 'time', lambda: now + 121)
+    assert game.open_joins() == []
+    assert client.post('/api/v1/dobby/join', json=dict(house='gryffindor', token=token)).status_code == 403
+
+
 def test_dobby_release_scan_and_reset(hunt):
     client, app, _, config = hunt
     game = app.state.ai.treasure_hunt
@@ -492,28 +620,212 @@ def test_dobby_release_scan_and_reset(hunt):
     assert client.post(release).status_code == 409
     session = uuid4()
     send(client, 'Gryffindor Lumos Maxima', session)
-    assert client.post(release).status_code == 409
     assert 'house first' in send(client, 'QR hint?', session).json()['response']
     send(client, 'I am Dobby from Gryffindor', session)
     second = config['houses']['gryffindor']['challenges']['challenge_2']
     for hint in second['hints']:
         assert send(client, 'Another hint?', session).json()['response'] == hint
-    pin = client.post(release).json()['pin']
-    assert pin not in str(progress(client))
+    body = dict(house='gryffindor', token=tokens['gryffindor'])
+    cursor = app.state.ai.display.sequence
+    assert client.post(mobile, json=body).status_code == 409
+    assert progress(client)['challenge_2']['status'] == 'unlocked'
+    assert client.post(release).json()['challenge_2']['released']
     client.headers.pop('Authorization')
     assert client.post(release).status_code == 401
     assert client.get(mobile).status_code == 200
-    body = dict(house='gryffindor', token=tokens['gryffindor'], pin=pin)
-    for wrong in [dict(token=tokens['slytherin']), dict(pin='00000000'), dict(house='slytherin')]:
+    join(client, game, 'gryffindor')
+    for wrong in [dict(token=tokens['slytherin']), dict(house='slytherin')]:
         assert client.post(mobile, json={**body, **wrong}).status_code == 403
+    assert [e['kind'] for e in app.state.ai.display.read(cursor)['events']] == ['release']
     cursor = app.state.ai.display.sequence
     for _ in range(2):
-        assert client.post(mobile, json=body).json() == {'clue': second['next_clue']}
+        assert client.post(mobile, json=body).json()['clue'] == second['next_clue']
     assert app.state.ai.display.sequence == cursor + 1
     assert game.progress()[0]['challenge_2']['status'] == 'completed'
+    # Only Dobby's phone receives the next clue, never the projector.
+    assert second['next_clue'] not in str(game.progress())
+    assert second['next_clue'] not in str(app.state.ai.display.read(cursor))
     assert game.progress()[1]['challenge_2']['status'] == 'locked'
     game.edit_challenge_one('gryffindor', 'in_progress')
-    assert client.post(mobile, json=body).status_code == 403
+    assert client.post(mobile, json=body).status_code == 409
+
+
+@pytest.mark.parametrize('answer', ['4821', '4 8 2 1', 'The number is 4,821.', 'four eight two one', 'Gryffindor 4821'])
+def test_socks_number_releases_only_its_dobby(hunt, answer):
+    client, app, _, config = hunt
+    game, feed = app.state.ai.treasure_hunt, app.state.ai.display
+    for house, number in dict(gryffindor='4821', slytherin='7350').items():
+        config['houses'][house]['challenges']['challenge_2']['socks_number'] = number
+    game.config_path.write_text(json.dumps(config))
+    game.edit_challenge_one('gryffindor', 'completed')
+    session, request = uuid4(), str(uuid4())
+    released = lambda: progress(client)['challenge_2']['released']
+    send(client, 'I am Dobby from Gryffindor', session)
+    cursor = feed.sequence
+    for wrong in ['7350', '4820', '482', '48210', 'Is it 4821 or 4822?']:
+        reply = send(client, wrong, session).json()
+        assert 'not the number' in reply['response'] and '4821' not in reply['response']
+    assert send(client, 'QR hint 2', session).json()['response'] in config['houses']['gryffindor']['challenges']['challenge_2']['hints']
+    assert not released()
+    assert 'release' not in [e['kind'] for e in feed.read(cursor)['events']]
+    for _ in range(2):
+        reply = send(client, answer, session, request_id=request).json()
+        assert 'is released' in reply['response'] and reply['treasure_hunt']['challenge_2']['released']
+    assert 'already released' in send(client, '4821', session).json()['response']
+    events = feed.read(cursor)['events']
+    assert [e['house'] for e in events if e['kind'] == 'release'] == ['gryffindor']
+    assert '4821' not in str(events) and not game.safe_response(config, 'Try 4821')
+    token = game.house_token('gryffindor')
+    assert join(client, game, 'gryffindor').status_code == 200
+    assert client.post('/api/v1/dobby', json=dict(house='gryffindor', token=token)).status_code == 200
+
+
+def test_projector_socks_pin(hunt):
+    client, app, _, config = hunt
+    game, feed = app.state.ai.treasure_hunt, app.state.ai.display
+    numbers = {h: v['challenges']['challenge_2']['socks_number'] for h, v in config['houses'].items()}
+    url = '/api/v1/chat/treasure-hunt/socks/'
+    pin = lambda house, number: client.post(url + house, json={'number': number})
+    assert pin('gryffindor', numbers['gryffindor']).status_code == 409
+    game.edit_challenge_one('gryffindor', 'completed')
+    cursor = feed.sequence
+    assert pin('gryffindor', numbers['slytherin']).status_code == 403
+    for malformed in ['', '12', '12345', 'abcd']:
+        assert pin('gryffindor', malformed).status_code == 422
+    assert not progress(client)['challenge_2']['released'] and feed.sequence == cursor
+    for _ in range(2):
+        assert pin('gryffindor', numbers['gryffindor']).json()['challenge_2']['released']
+    assert [(e['kind'], e['house']) for e in feed.read(cursor)['events']] == [('release', 'gryffindor')]
+    assert not any(n in str(game.progress()) for n in numbers.values())
+    del config['houses']['gryffindor']['challenges']['challenge_2']['socks_number']
+    game.config_path.write_text(json.dumps(config))
+    assert pin('gryffindor', '1234').status_code == 409
+    client.headers.pop('Authorization')
+    assert pin('gryffindor', '1234').status_code == 401
+
+
+def test_socks_number_needs_dobby_and_challenge_one(hunt):
+    client, app, _, config = hunt
+    game = app.state.ai.treasure_hunt
+    number = config['houses']['gryffindor']['challenges']['challenge_2']['socks_number']
+    send(client, 'Gryffindor ' + number)
+    assert progress(client)['challenge_2'] == {'status': 'locked', 'completed_at': None, 'released': False}
+    session = uuid4()
+    send(client, 'Gryffindor Lumos Maxima', session)
+    assert 'house first' in send(client, number, session).json()['response']
+    assert not progress(client)['challenge_2']['released']
+
+
+def test_default_socks_numbers_are_valid_and_unique():
+    houses = load_hunt_config(DEFAULT_HUNT_CONFIG)['houses'].values()
+    numbers = {house['challenges']['challenge_2']['socks_number'] for house in houses}
+    assert len(numbers) == 4 and all(len(n) == 4 and n.isascii() and n.isdigit() for n in numbers)
+
+
+def test_house_qr_png(hunt, monkeypatch):
+    client, app, _, _ = hunt
+    url = '/api/v1/chat/treasure-hunt/qr'
+    encoded = []
+    add_data = qrcode.QRCode.add_data
+    monkeypatch.setattr(qrcode.QRCode, 'add_data', lambda self, data: (encoded.append(data), add_data(self, data)))
+    reply = client.get(url + '/ravenclaw', params={'origin': 'http://192.168.1.5:4020/'})
+    assert reply.headers['content-type'] == 'image/png' and reply.content.startswith(b'\x89PNG')
+    token = app.state.ai.treasure_hunt.house_token('ravenclaw')
+    assert encoded == [f'http://192.168.1.5:4020/api/v1/dobby#ravenclaw/{token}']
+    client.get(url + '/ravenclaw', params={'origin': 'http://192.168.1.5:4020', 'item': 'cup'})
+    token = app.state.ai.treasure_hunt.house_token('ravenclaw', 'cup')
+    assert encoded[1] == f'http://192.168.1.5:4020/api/v1/dobby#ravenclaw/{token}/horcrux'
+    assert client.get(url + '/ravenclaw', params={'origin': 'http://pc', 'item': 'wand'}).status_code == 422
+    for bad in ['', 'nope', 'ftp://pc', 'http://pc:x', 'http://pc/path', 'http://localhost:4020', 'http://127.0.0.1']:
+        assert client.get(url + '/ravenclaw', params={'origin': bad}).status_code == 422
+    assert client.get(url + '/muggle', params={'origin': 'http://pc'}).status_code == 422
+    monkeypatch.setattr('app.infrastructure.qr.lan_address', lambda: '192.168.1.5')
+    assert client.get('http://localhost:4020' + url).json()['origin'] == 'http://192.168.1.5:4020'
+    assert client.get('http://10.0.0.7:4020' + url).json()['origin'] == 'http://10.0.0.7:4020'
+    client.headers.pop('Authorization')
+    assert client.get(url).status_code == 401
+    assert client.get(url + '/ravenclaw', params={'origin': 'http://pc'}).status_code == 401
+
+
+def test_seven_horcruxes(hunt):
+    client, app, _, config = hunt
+    game, feed = app.state.ai.treasure_hunt, app.state.ai.display
+    house = 'gryffindor'
+    ids = [item['id'] for item in config['challenge_3']['horcruxes']]
+    weapons = {item['id']: item['weapon'] for item in config['challenge_3']['horcruxes']}
+    clues = [config['houses'][house]['challenges']['challenge_3']['horcruxes'][i]['clue'] for i in ids]
+    token = lambda item, team=house: game.house_token(team, item)
+    find = lambda code, team=house: client.post('/api/v1/dobby/horcrux', json=dict(house=team, token=code))
+    strike = lambda item, weapon: client.post(f'/api/v1/chat/treasure-hunt/horcruxes/{house}', json=dict(horcrux=item, weapon=weapon))
+    third = lambda: progress(client)['challenge_3']
+    game.edit_challenge_one(house, 'completed')
+    assert find(token('diary')).status_code == 409 and third()['status'] == 'locked'
+    game.release(house, config['houses'][house]['challenges']['challenge_2']['socks_number'])
+    join(client, game, house)
+    phone = client.post('/api/v1/dobby', json=dict(house=house, token=token('dobby'))).json()
+    assert [item['clue'] for item in phone['horcruxes']] == clues
+    assert not any(item['found'] for item in phone['horcruxes'])
+    assert 'weapon' not in str(phone)
+    assert find(token('diary', 'slytherin')).status_code == 403
+    assert find(token('dobby')).status_code == 403
+    cursor = feed.sequence
+    for item in ids[:6]:
+        assert find(token(item)).status_code == 200
+    assert find(token('diary')).json()['name'] == "Tom Riddle's Diary"
+    assert strike('diary', 'fang').status_code == 409
+    assert all(item['found'] for item in find(token(ids[6])).json()['horcruxes'])
+    events = feed.read(cursor)['events']
+    assert [len(e['found']) for e in events] == list(range(1, 8))
+    assert not any(clue in str(events) + str(game.progress()) for clue in clues)
+    assert 'weapon' not in str(client.get('/api/v1/chat/treasure-hunt/horcruxes').json()['horcruxes'])
+    assert strike('diary', 'fang').json()['correct'] and strike('ring', 'sword').json()['correct']
+    wrong = strike('locket', 'avada').json()
+    assert not wrong['correct'] and wrong['team']['challenge_3']['killed'] == []
+    assert len(third()['found']) == 7
+    cursor = feed.sequence
+    for item in reversed(ids):
+        assert third()['status'] == 'unlocked'
+        assert strike(item, weapons[item]).json()['correct']
+    assert third()['status'] == 'completed' and third()['completed_at']
+    assert strike('diary', 'sword').json()['correct'] and third()['status'] == 'completed'
+    assert [(e['kind'], e['challenge']) for e in feed.read(cursor)['events']] == [('completion', 3)]
+    assert strike('dobby', 'fang').status_code == 422
+    assert progress(client, 'slytherin')['challenge_3']['status'] == 'locked'
+    game.edit_challenge_one(house, 'in_progress')
+    assert third() == {'status': 'locked', 'completed_at': None, 'found': [], 'killed': []}
+    assert find(token('diary')).status_code == 409
+    client.headers.pop('Authorization')
+    assert strike('diary', 'fang').status_code == 401
+
+
+def test_challenge_three_is_optional(hunt):
+    client, app, _, config = hunt
+    game = app.state.ai.treasure_hunt
+    del config['challenge_3']
+    game.config_path.write_text(json.dumps(config))
+    game.edit_challenge_one('gryffindor', 'completed')
+    game.release('gryffindor')
+    join(client, game, 'gryffindor')
+    reply = client.post('/api/v1/dobby', json=dict(house='gryffindor', token=game.house_token('gryffindor')))
+    assert reply.status_code == 200 and reply.json()['horcruxes'] == []
+    assert progress(client)['challenge_3']['status'] == 'locked'
+
+
+def test_qr_zip_and_default_clues(hunt):
+    client, app, _, _ = hunt
+    url = '/api/v1/chat/treasure-hunt/qr-zip'
+    names = lambda **query: ZipFile(BytesIO(client.get(url, params={'origin': 'http://10.0.0.7:4020', **query}).content)).namelist()
+    assert len(names()) == 32 and 'slytherin/7-nagini.png' in names()
+    assert len(names(house='gryffindor')) == 8 and names(house='gryffindor')[0] == 'gryffindor/0-dobby.png'
+    assert client.get(url, params={'origin': 'http://localhost'}).status_code == 422
+    houses = client.get('/api/v1/chat/treasure-hunt/qr').json()['houses']
+    assert all(len(items) == 8 and all(item['location'] for item in items) for items in houses.values())
+    config = load_hunt_config(DEFAULT_HUNT_CONFIG)
+    clues = [item['clue'] for house in config['houses'] for item in TreasureHunt.horcruxes(config, house)]
+    assert len(set(clues)) == 28
+    for house in config['houses'].values():
+        for hint in house['challenges']['challenge_2']['hints']:
+            assert TreasureHunt.safe_response(config, hint)
 
 
 def test_voice_endpoint(hunt, monkeypatch):

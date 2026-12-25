@@ -1,0 +1,32 @@
+{
+  "horcruxes": {
+    "diary": {
+      "qr_location": "Under the printer",
+      "clue": "I speak only on paper. Look beneath me."
+    },
+    "ring": {
+      "qr_location": "Behind the whiteboard",
+      "clue": "I forget every lesson when I am wiped. Look behind me."
+    },
+    "locket": {
+      "qr_location": "On the window sill",
+      "clue": "I am a quiet seat between the room and the sky."
+    },
+    "cup": {
+      "qr_location": "Under the table lamp",
+      "clue": "I bow my head and shine on your work."
+    },
+    "diadem": {
+      "qr_location": "On the wall calendar",
+      "clue": "I lose a page every month and never complain."
+    },
+    "harry": {
+      "qr_location": "Beside the elevator buttons",
+      "clue": "Press me, and a small room comes to you."
+    },
+    "nagini": {
+      "qr_location": "On the side of the cupboard",
+      "clue": "I have many shelves and two closed doors. Check my side."
+    }
+  }
+}

@@ -48,18 +48,45 @@ small,.retry{position:absolute;top:4%;font:16px system-ui}
 .retry{top:12%;background:#090619}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.burst{display:none}}
 
-.quest {
-  position:relative; bottom:4vh; overflow:auto; max-height:78vh; box-sizing:border-box;
-  width:min(92vw, 1200px); padding:3vmin; background:#071126f5;
-  border:1px solid #c9a869; border-radius:16px; font-size:clamp(16px,2.55vmin,32px);
-  header {color:#ffdc92;text-transform:uppercase;letter-spacing:.2em;font-size:.75em}
-  h2 {font:1.7em var(--serif);text-transform:capitalize;margin:.35em 0}
-  .verse {font-style:italic;color:#ffe0a0;line-height:1.35;margin-bottom:.6em}
-  ol {text-align:left;margin:.6em auto;max-width:42em;line-height:1.35}
-  li {padding:.12em .25em}
-  li::marker {color:#ffda8c}
-  button {border:1px solid #ddba7677;padding:.6em 1em;margin:.25em;font-size:.75em;cursor:pointer}
-  .team {text-transform:capitalize;width:44%;font-size:1em}
-  button:disabled {opacity:.55;cursor:default}
+/* Every house and only its current challenge. */
+.board {
+  position:relative;box-sizing:border-box;width:min(96vw,1700px);max-height:82vh;bottom:4vh;overflow:auto;
+  header {color:#ffdc92;text-transform:uppercase;letter-spacing:.2em;font-size:clamp(16px,2.6vmin,32px);margin-bottom:2vmin}
+  >ul {list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vw}
+  >ul>li {
+    display:flex;flex-direction:column;min-height:48vh;box-sizing:border-box;padding:2vmin 1.2vw;
+    background:#071126e8;border:1px solid #c9a86966;border-top:5px solid var(--hue);border-radius:14px;
+    font-size:clamp(14px,2.1vmin,26px);
+  }
+  h2 {font:1.7em var(--serif);text-transform:capitalize;margin:0;color:var(--hue)}
+  h3 {font:.8em var(--serif);letter-spacing:.2em;text-transform:uppercase;color:#ffe2a1;margin:1em 0 .3em}
+  strong {font:1.2em var(--serif)}
+  p {font:1em/1.4 var(--serif);letter-spacing:0;text-transform:none;color:#fff7da;margin:.45em 0}
+  .state {color:#ffdc92;font-style:italic}
+  .done {color:#9df0b8;font-style:normal}
+  button {font:.85em system-ui;padding:.6em .8em;border:1px solid #ddba7677;border-radius:6px;cursor:pointer}
+  .socks {margin:.6em 0;background:#ffda90;color:#16203e;font-weight:600}
+  .socks:hover {background:#ffe7b5}
+  .past {margin-top:auto;display:flex;gap:.4em}
+  .past button {flex:1}
+  .found {list-style:none;margin:.3em 0;padding:0;text-align:left;line-height:1.45}
+  .close {margin-top:1.6vmin;padding:.7em 2em;background:#071126e8}
+}
+@media(max-width:900px){.board>ul{grid-template-columns:repeat(2,minmax(0,1fr))}.board>ul>li{min-height:0}}
+.pin {
+  position:absolute;inset:0;z-index:2;display:grid;place-items:center;background:#04081acc;
+  form {width:min(88vw,30rem);box-sizing:border-box;padding:2rem;background:#0b1631;border:1px solid #c9a869;border-radius:16px}
+  h2 {font:1.7rem var(--serif);text-transform:capitalize;margin:0 0 1rem}
+  label {display:block;font-size:1.2rem}
+  input {width:9ch;box-sizing:content-box;margin:.7rem auto;padding:.4rem;font:2.2rem monospace;letter-spacing:.3em;text-align:center;color:#16203e;background:#fff5dc;border:0;border-radius:8px}
+  p {min-height:1.5em;margin:.3rem 0;font:1rem/1.5 system-ui;letter-spacing:0;text-transform:none;color:#ffb4a4}
+  button {padding:.7em 1.1em;margin:.25em;font-size:1rem;border:1px solid #ddba7677;border-radius:6px;cursor:pointer}
+  [type=submit] {background:#ffda90;color:#16203e}
 }
 .revisit {position:absolute;right:3%;top:4%;border:1px solid #ddba7688;background:#071126cc;padding:.8em 1.3em;border-radius:6px;font-size:clamp(16px,2vmin,28px);cursor:pointer}
+.finds {
+  list-style:none;margin:1vmin auto 0;padding:0;display:flex;justify-content:center;gap:1.6vw;
+  li {width:10vw;font:clamp(13px,1.9vmin,22px)/1.3 var(--serif)}
+  span {display:block;font-size:7vmin;line-height:1.3}
+  .missing {opacity:.45}
+}

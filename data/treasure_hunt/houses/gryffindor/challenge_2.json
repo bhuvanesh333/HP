@@ -3,10 +3,11 @@
   "unlock_after": "challenge_1",
   "title": "Free Dobby",
   "start_message": "Choose one Dobby. Four teammates must find the socks. Dobby, stay here and tell me your house for a hint.",
+  "socks_number": "7167",
   "qr_location": "Beside the entrance clock",
   "hints": [
     "I have hands but cannot hold a wand.",
     "Listen for the passing seconds near the way in."
   ],
-  "next_clue": "Gather your house at the starting point and ask the organizer for the sealed envelope marked Gryffindor."
+  "next_clue": "Voldemort has seven lives. Gather your whole house, then use these clues to find and scan all seven Horcruxes."
 }

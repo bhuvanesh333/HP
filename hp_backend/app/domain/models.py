@@ -50,6 +50,10 @@ class ChallengeOneUpdate(Input):
             raise ValueError('Restart applies to all houses. Edit other statuses one house at a time.')
         return self
 
+class ChallengeRestart(Input):
+    house: House | Literal['all']
+    challenge: Literal[1, 2, 3]
+
 class ChatMessage(Input):
     text: str = Field(min_length=1, max_length=4000)
     mode: ChatMode = 'free_talk'
@@ -70,6 +74,16 @@ class ChatMessage(Input):
         if self.mode == 'treasure_hunt' and self.session_id is None:
             raise ValueError('session_id is required in treasure_hunt mode')
         return self
+
+Horcrux = Literal['diary', 'ring', 'locket', 'cup', 'diadem', 'harry', 'nagini']
+QrItem = Literal['dobby'] | Horcrux
+
+class HorcruxStrike(Input):
+    horcrux: Horcrux
+    weapon: str = Field(min_length=1, max_length=40)
+
+class SocksNumber(Input):
+    number: str = Field(pattern=r'^[0-9]{4}$')
 
 class NameDecision(Input):
     name: str | None = Field(default=None,min_length=1,max_length=100)

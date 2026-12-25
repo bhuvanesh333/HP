@@ -1,12 +1,17 @@
-import { Component, ElementRef, HostListener, OnDestroy, inject, signal, viewChildren } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, inject, signal, viewChild, viewChildren, effect } from '@angular/core';
 import { BackgroundMusic } from '../core/background-music';
 import { ChatStore } from '../core/chat-store';
+import { JoinPhones } from './join-phones';
+import { Catalogue, HorcruxGame, ICONS } from './horcrux-game';
 
-interface Team {house:string;challenge_2:{status:string}}
+interface Step {status:string;completed_at:string|null}
+interface Team {house:string;challenge_1:Step;challenge_2:Step&{released:boolean};challenge_3:Step&{found:string[];killed:string[]}}
 type Announcement =
   | {kind:'reply'; text:string; house:string|null}
-  | {kind:'completion'; house:string; challenge:number};
-interface Feed {cursor:number;nearby?:boolean;events:(Announcement|{kind:'clear'})[]}
+  | {kind:'completion'; house:string; challenge:number}
+  | {kind:'release'; house:string}
+  | {kind:'horcrux'; house:string; name:string; found:string[]};
+interface Feed {cursor:number;nearby?:boolean;joining?:boolean;events:(Announcement|{kind:'clear';houses?:string[]})[]}
 
 const scenes=['spire','moonwater','northern-lights'].map(name=>'video/'+name+'.mp4');
 
@@ -26,33 +31,76 @@ function pages(text:string){
 
 @Component({
   selector:'app-display',
+  imports:[HorcruxGame,JoinPhones],
   templateUrl:'./display.html',
   styleUrl:'./display.scss',
 })
 export class Display implements OnDestroy {
   readonly groups=signal<Team[]>([]);
-  readonly panel=signal('');
-  readonly tab=signal('both');
+  /** The progress board opens only from its button. */
+  readonly board=signal(false);
+  /** How many challenges back each house card is showing. */
+  readonly back=signal<Record<string,number>>({});
+  readonly icons=ICONS;
+  readonly catalogue=signal<Catalogue>({horcruxes:[],weapons:[]});
+  readonly game=signal<Team|null>(null);
+  readonly pinHouse=signal('');
+  readonly pinError=signal('');
+  readonly pinBusy=signal(false);
   private refreshAt=0;
 
   async refreshGroups(){
     this.refreshAt=Date.now()+4000;
     try{
-      const groups=await this.store.request<Team[]>('GET','/chat/treasure-hunt/progress');
-      this.groups.set(groups);
-      if(groups.some(g=>g.house===this.panel()&&g.challenge_2.status==='locked'))this.panel.set('groups');
-    }catch{this.notice.set('Unable to load houses. Try again.');}
+      const groups=await this.store.request<Team[]>('GET','/chat/treasure-hunt/progress',undefined,5000);
+      if(!this.destroyed)this.groups.set(groups);
+    }catch{/* Keep the last known progress. The next poll tries again. */}
   }
 
-  openPanel(name:string){
-    if(name==='groups' && this.current()?.kind==='reply'){
-      clearTimeout(this.slideTimer);
-      this.queue=[];
-      this.current.set(null);
-    }
-    this.tab.set('both');
-    this.panel.set(name);
-    if(name)void this.refreshGroups();
+  openBoard(){
+    this.back.set({});
+    this.board.set(true);
+    void this.refreshGroups();
+    void this.loadCatalogue();
+  }
+
+  private async loadCatalogue(){
+    if(this.catalogue().horcruxes.length)return;
+    try{this.catalogue.set(await this.store.request<Catalogue>('GET','/chat/treasure-hunt/horcruxes',undefined,5000));}
+    catch{/* Loaded again when the board opens or a Horcrux is found. */}
+  }
+
+  ongoing(team:Team){return team.challenge_3.status!=='locked'?3:team.challenge_2.status!=='locked'?2:1;}
+  shown(team:Team){return Math.max(1,this.ongoing(team)-(this.back()[team.house]??0));}
+  turn(house:string,step:number){this.back.update(all=>({...all,[house]:step<0?0:(all[house]??0)+step}));}
+
+  /** The first house to destroy all seven. */
+  winner(){
+    return this.groups().filter(team=>team.challenge_3.completed_at)
+      .sort((a,b)=>a.challenge_3.completed_at!.localeCompare(b.challenge_3.completed_at!))[0]?.house;
+  }
+
+  released(house:string){return !!this.groups().find(team=>team.house===house)?.challenge_2.released;}
+
+  finishGame(){this.game.set(null);void this.refreshGroups();}
+
+  openPin(house:string){this.pinError.set('');this.pinHouse.set(house);}
+
+  async submitPin(input:HTMLInputElement){
+    const house=this.pinHouse();
+    if(this.pinBusy()||!house)return;
+    this.pinBusy.set(true);
+    this.pinError.set('');
+    try{
+      await this.store.request('POST','/chat/treasure-hunt/socks/'+house,{number:input.value.trim()},8000);
+      this.pinHouse.set('');
+      this.board.set(false); // The Join QR takes its place.
+      void this.refreshGroups();
+    }catch(error:any){
+      this.pinError.set(error.status===422?'Enter all four digits.':error.error?.error?.message||'Could not check the number. Try again.');
+      input.value='';
+      input.focus();
+    }finally{this.pinBusy.set(false);}
   }
 
   readonly store=inject(ChatStore);
@@ -66,6 +114,8 @@ export class Display implements OnDestroy {
   readonly fullscreen=signal(!!document.fullscreenElement);
   readonly offline=signal(false);
   readonly nearby=signal(false);
+  /** A house is adding phones with the Join QR on this screen. */
+  readonly joining=signal(false);
   readonly videoError=signal(false);
   readonly notice=signal('');
   readonly current=signal<Announcement|null>(null);
@@ -73,6 +123,7 @@ export class Display implements OnDestroy {
     angle:i*137.508+'deg',distance:(21+(i*17)%43)+'vmin',delay:(i%9)*.045+'s'
   }));
   readonly ticks=Array.from({length:48},(_,i)=>i);
+  private pinInput=viewChild<ElementRef<HTMLInputElement>>('pin');
   private videos=viewChildren<ElementRef<HTMLVideoElement>>('scene');
   private audio?:AudioContext;
   private failed=new Set<number>();
@@ -84,6 +135,7 @@ export class Display implements OnDestroy {
   private destroyed=false;
 
   constructor(){
+    effect(()=>this.pinInput()?.nativeElement.focus());
     this.watchSpeech();
     this.showControls();
     void this.poll();
@@ -116,19 +168,31 @@ export class Display implements OnDestroy {
       if(this.destroyed)return;
       this.offline.set(false);
       this.nearby.set(feed.nearby===true);
+      this.joining.set(feed.joining===true);
       this.cursor=feed.cursor;
-      if(this.panel() && Date.now()>this.refreshAt)void this.refreshGroups();
+      if(this.board()&&Date.now()>this.refreshAt)void this.refreshGroups();
       for(const event of feed.events){
         if(event.kind==='clear'){
-          this.panel.set('');
-          clearTimeout(this.slideTimer);
-          this.queue=[];
-          this.current.set(null);
-        }else if(event.kind==='completion'){
+          // Without a list, every house restarted. Otherwise leave the other houses alone.
+          const affects=(house:string)=>!event.houses||event.houses.includes(house);
+          const drop=(item:Announcement)=>item.kind==='reply'?!event.houses:affects(item.house);
+          this.back.update(all=>Object.fromEntries(Object.entries(all).filter(([house])=>!affects(house))));
+          if(this.game()&&affects(this.game()!.house))this.game.set(null);
+          if(affects(this.pinHouse()))this.pinHouse.set('');
+          void this.refreshGroups();
+          this.queue=this.queue.filter(item=>!drop(item));
+          if(this.current()&&drop(this.current()!))this.nextSlide();
+        }else if(event.kind!=='reply'){
+          this.back.update(all=>({...all,[event.house]:0}));
+          if(event.kind==='horcrux')void this.loadCatalogue();
+          if(event.kind==='release')this.board.set(false);
+          void this.refreshGroups();
           // Celebrate immediately, even when the previous hint is still on screen.
-          this.queue=this.queue.filter(item=>item.kind==='completion');
+          // A newer find already lists the earlier ones.
+          const stale=(item:Announcement|null)=>event.kind==='horcrux'&&item?.kind==='horcrux'&&item.house===event.house;
+          this.queue=this.queue.filter(item=>item.kind!=='reply'&&!stale(item));
           this.queue.push(event);
-          if(this.current()?.kind!=='completion')this.nextSlide();
+          if(!this.current()||this.current()!.kind==='reply'||stale(this.current()))this.nextSlide();
         }else{
           // Keep captions in sync with the latest spoken reply, even if the
           // operator skips the rest of a long answer on the chat screen.
@@ -154,11 +218,8 @@ export class Display implements OnDestroy {
     const slide=this.queue.shift()??null;
     this.current.set(slide);
     if(!slide)return;
-    if(slide.kind==='completion'){
-      this.openPanel(slide.challenge===1?slide.house:'');
-      this.chime();
-    }
-    const ms=slide.kind==='completion'?5500:Math.max(5200,1500+slide.text.length*66);
+    if(slide.kind!=='reply')this.chime();
+    const ms=slide.kind!=='reply'?5500:Math.max(5200,1500+slide.text.length*66);
     this.slideTimer=setTimeout(()=>this.nextSlide(),ms);
   }
 

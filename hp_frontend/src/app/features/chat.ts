@@ -14,7 +14,9 @@ type ChallengeEdit='in_progress'|'completed';
 interface HuntProgress {
   house:string; active_challenge_id:string|null;
   challenge_1:{status:'locked'|'in_progress'|'completed';completed_at:string|null;spell_attempt_count:number};
-  challenge_2:{status:string;completed_at:string|null};
+  challenge_2:{status:string;completed_at:string|null;released?:boolean};
+  challenge_3?:{status:string;found:string[]};
+  phones?:number;
 }
 interface AudioReply { response:string; audio_id:string|null; participant?:Person|null; needs_clarification?:boolean; treasure_hunt?:HuntProgress|null; }
 type ChatMode='group_selection'|'free_talk'|'treasure_hunt';
@@ -97,12 +99,12 @@ interface Exchange extends Omit<AudioReply,'participant'> { id:string; participa
 <section class="group-table" aria-label="Treasure hunt progress">
 <div class="hunt-heading">
 <h2>Challenge progress</h2>
-<button [disabled]="busy()||saving()||huntLoading()||!!editingTeam()" (click)="saveChallenge('all','restart')">Restart Challenge 1 for all</button>
+<a class="qr-link" href="/qr-codes" target="_blank" rel="opener">QR codes: generate &amp; print &#8599;</a>
 </div>
 <p class="muted">Tell the hat your house once. Then just say the spell to finish Challenge 1. Choose New team when another team visits.</p>
 @if(huntNotice()){<p role="status">{{huntNotice()}}</p>}
 <div class="table-scroll"><table class="hunt-progress">
-<thead><tr><th>House</th><th>Challenge 1</th><th>Challenge 2</th><th>Actions</th></tr></thead>
+<thead><tr><th>House</th><th>Challenge 1</th><th>Challenge 2</th><th>Challenge 3</th><th>Actions</th></tr></thead>
 <tbody>@for(team of huntProgress();track team.house){
 <tr><td>{{houseLabel(team.house)}}</td>
 @if(editingTeam()===team.house){
@@ -110,18 +112,35 @@ interface Exchange extends Omit<AudioReply,'participant'> { id:string; participa
 <option value="in_progress">In progress</option><option value="completed">Completed</option>
 </select></td>
 <td>{{challengeEdit.value==='completed'?'Unlocked':'Locked'}}</td>
+<td>&ndash;</td>
 <td><button [disabled]="busy()||saving()" (click)="saveChallenge(team.house,challengeEdit.value)">Save</button>
 <button [disabled]="saving()" (click)="editingTeam.set(null)">Cancel</button></td>
 } @else {
-<td>{{team.challenge_1.status==='locked'?'Not started':statusLabel(team.challenge_1.status)}}</td>
+<td>{{team.challenge_1.status==='locked'?'Not started':statusLabel(team.challenge_1.status)}}
+@if(team.challenge_1.status!=='locked'){<button class="restart" [disabled]="busy()||saving()||huntLoading()||!!editingTeam()" [attr.aria-label]="'Restart Challenge 1 for '+houseLabel(team.house)" (click)="restartChallenge(team.house,1)">Restart</button>}
+</td>
 <td>{{statusLabel(team.challenge_2.status)}}
 @if(team.challenge_2.status==='unlocked'){
-<button (click)="release(team.house)">Confirm socks</button>
-}</td>
+@if(team.challenge_2.released){ &middot; Dobby released }
+@else{<button (click)="release(team.house)">Confirm socks</button>}
+}
+@if(team.phones){<button (click)="resetPhones(team)">{{team.phones}} of 5 phones &middot; Reset</button>}
+@if(team.challenge_2.status!=='locked'){<button class="restart" [disabled]="busy()||saving()||huntLoading()||!!editingTeam()" [attr.aria-label]="'Restart Challenge 2 for '+houseLabel(team.house)" (click)="restartChallenge(team.house,2)">Restart</button>}
+</td>
+<td>{{team.challenge_3?.status==='completed'?'Won':team.challenge_3?.status==='unlocked'?team.challenge_3!.found.length+' of 7 found':'–'}}
+@if(team.challenge_3&&team.challenge_3.status!=='locked'){<button class="restart" [disabled]="busy()||saving()||huntLoading()||!!editingTeam()" [attr.aria-label]="'Restart Challenge 3 for '+houseLabel(team.house)" (click)="restartChallenge(team.house,3)">Restart</button>}
+</td>
 <td><button [disabled]="busy()||saving()||huntLoading()||!!editingTeam()" [attr.aria-label]="'Edit Challenge 1 for '+houseLabel(team.house)" (click)="editChallenge(team)">Edit</button></td>
 }
 </tr>
-} @empty {<tr><td colspan="4">{{huntLoading()?'Loading progress…':'No progress available.'}}</td></tr>}
+} @empty {<tr><td colspan="5">{{huntLoading()?'Loading progress…':'No progress available.'}}</td></tr>}
+@if(huntProgress().length){
+<tr class="all-houses"><td>All houses</td>
+@for(number of [1,2,3];track number){
+<td><button class="restart" [disabled]="busy()||saving()||huntLoading()||!!editingTeam()||!started(number)" [attr.aria-label]="'Restart Challenge '+number+' for all'" (click)="restartChallenge('all',number)">Restart for all</button></td>
+}
+<td></td></tr>
+}
 </tbody></table></div>
 </section>
 }
@@ -597,10 +616,29 @@ export class Chat implements OnDestroy {
     this.challengeEdit.setValue(team.challenge_1.status==='locked'?'in_progress':team.challenge_1.status);
     this.editingTeam.set(team.house);
   }
-  async saveChallenge(house:string,status:ChallengeEdit|'restart'){
+  /** Whether any house has reached this challenge. */
+  started(number:number){
+    return this.huntProgress().some(team=>(number===1?team.challenge_1:number===2?team.challenge_2:team.challenge_3)?.status!=='locked');
+  }
+  async restartChallenge(house:string,challenge:number){
     if(this.busy()||this.saving()||this.huntLoading())return;
-    const label=house==='all'?'all four houses':this.houseLabel(house);
-    if(status==='restart'&&!confirm(`Restart Challenge 1 for ${label}? This resets attempts and hints, locks Challenge 2 and starts a fresh chat. Previous chats stay saved.`))return;
+    const label=house==='all'?'all houses':this.houseLabel(house);
+    const effect=challenge===1?'Everything for this round is cleared: attempts, hints, Dobby, phones and Horcruxes. The team starts by telling the Hat its house.'
+      :challenge===2?'Challenge 1 stays complete. Dobby, joined phones and Horcruxes are cleared. The team starts by finding the socks.'
+      :'Challenges 1 and 2 stay complete, and phones stay joined. All found and destroyed Horcruxes are cleared.';
+    if(!confirm(`Restart Challenge ${challenge} for ${label}?\n\n${effect}`))return;
+    this.saving.set(true);
+    try{
+      const progress=await this.store.run(()=>this.store.request<HuntProgress[]>('POST','/chat/treasure-hunt/restart',{house,challenge}));
+      if(!progress||this.destroyed)return;
+      this.huntProgress.set(progress);
+      this.attempt=undefined;
+      if(challenge===1)this.clearTeamChat();
+      this.huntNotice.set(`Challenge ${challenge} restarted for ${label}.`);
+    }finally{this.saving.set(false);}
+  }
+  async saveChallenge(house:string,status:ChallengeEdit){
+    if(this.busy()||this.saving()||this.huntLoading())return;
     this.saving.set(true);
     try{
       const progress=await this.store.run(()=>this.store.request<HuntProgress[]>('PATCH','/chat/treasure-hunt/progress',{house,status}));
@@ -608,14 +646,20 @@ export class Chat implements OnDestroy {
       this.huntProgress.set(progress);
       this.editingTeam.set(null);
       this.attempt=undefined;
-      if(status==='restart')this.clearTeamChat();
-      this.huntNotice.set(status==='restart'?`Challenge 1 restarted for ${label}.`:`Challenge 1 updated for ${label}.`);
+      this.huntNotice.set(`Challenge 1 updated for ${this.houseLabel(house)}.`);
     }finally{this.saving.set(false);}
   }
   async release(house:HuntProgress['house']){
     if(!confirm('Has '+this.houseLabel(house)+' returned the socks to Dobby?'))return;
-    const result=await this.store.run(()=>this.store.request<{pin:string}>('POST','/chat/treasure-hunt/release/'+house));
-    if(result)alert('Show only to Dobby of '+house+': '+result.pin);
+    const result=await this.store.run(()=>this.store.request<HuntProgress>('POST','/chat/treasure-hunt/release/'+house));
+    if(result)this.huntNotice.set(`Dobby of ${this.houseLabel(house)} is released and can now find and scan the QR code.`);
+    await this.loadHuntProgress();
+  }
+  async resetPhones(team:HuntProgress){
+    const house=this.houseLabel(team.house);
+    if(!confirm('Remove all '+house+' phones? Found items stay. The team must scan a new Join QR.'))return;
+    await this.store.run(()=>this.store.request('POST','/chat/treasure-hunt/phones/'+team.house+'/reset'));
+    this.huntNotice.set(`${house} phones are removed. On the display open House progress, Join phones, and enter the socks PIN.`);
     await this.loadHuntProgress();
   }
   async loadHuntProgress(){

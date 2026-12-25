@@ -48,6 +48,18 @@ export class ChatStore {
   }
   logout(){this.token.set('');sessionStorage.removeItem('hat-token');this.signedIn.set(false);}
   async fetchAudio(id:string):Promise<Blob>{
-    return firstValueFrom(this.http.get(environment.apiUrl+'/audio/files/'+encodeURIComponent(id),{headers:this.headers(),responseType:'blob'}));
+    return this.fetchBlob('/audio/files/'+encodeURIComponent(id));
+  }
+  async fetchBlob(path:string):Promise<Blob>{
+    try{
+      return await firstValueFrom(this.http.get(environment.apiUrl+path,{headers:this.headers(),responseType:'blob'}));
+    }catch(error){
+      // Angular leaves the server's JSON message inside a Blob here.
+      if(error instanceof HttpErrorResponse&&error.error instanceof Blob){
+        const body=await error.error.text().then(JSON.parse).catch(()=>null);
+        throw new HttpErrorResponse({error:body,status:error.status,statusText:error.statusText,url:error.url??undefined});
+      }
+      throw error;
+    }
   }
 }

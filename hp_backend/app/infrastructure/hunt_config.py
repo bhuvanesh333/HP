@@ -20,6 +20,11 @@ def _read(path: Path, *required: str) -> dict:
         raise DomainError(f'Missing or invalid treasure hunt file: {name}{line}.', 503) from exc
 
 
+def _optional(path: Path, *required: str) -> dict:
+    # Folders made before Challenge 3 still work without it.
+    return {'challenge_3': _read(path, *required)} if path.is_file() else {}
+
+
 def _house(folder: Path, initial_state: dict) -> dict:
     first = folder / 'challenge_1'
     papers = []
@@ -39,6 +44,7 @@ def _house(folder: Path, initial_state: dict) -> dict:
                 'paper_clues': papers,
             },
             'challenge_2': _read(folder / 'challenge_2.json'),
+            **_optional(folder / 'challenge_3.json', 'horcruxes'),
         },
     }
 
@@ -54,5 +60,6 @@ def load_hunt_config(path: Path) -> dict:
         **_read(shared / 'event.json', 'event'),
         **_read(shared / 'rules.json', 'shared_challenge_1', 'challenge_2_configuration'),
         'hat_behavior': _read(shared / 'hat_behavior.json'),
+        **_optional(shared / 'challenge_3.json', 'weapons', 'horcruxes'),
         'houses': {name: _house(path / 'houses' / name, initial) for name in HOUSES},
     }

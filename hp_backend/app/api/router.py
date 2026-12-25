@@ -1,14 +1,17 @@
 from app.domain.models import House
+import base64
 import secrets
 from pathlib import Path
 from uuid import UUID
 from fastapi import Request, APIRouter, Depends, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from app.domain.models import ChatMessage, ParticipantUpdate, ChallengeOneUpdate
+from app.domain.models import ChatMessage, ParticipantUpdate, ChallengeOneUpdate, SocksNumber, HorcruxStrike, QrItem, ChallengeRestart
 from app.domain.responses import AudioChatReply, ParticipantView
 from app.core.exceptions import DomainError
 from app.api.device import create_device_router
+from app.infrastructure.qr import clean_origin, qr_png, qr_zip, scan_origin
+from app.infrastructure.participants import HOUSES
 
 
 def create_router(ai,settings,device):
@@ -48,7 +51,8 @@ def create_router(ai,settings,device):
     @router.get('/display/events')
     async def display_events(response: Response, after: int | None = Query(None, ge=0)):
         response.headers['Cache-Control'] = 'no-store'
-        return {**ai.display.read(after), 'nearby': device.nearby}
+        return {**ai.display.read(after), 'nearby': device.nearby,
+                'joining': bool(ai.treasure_hunt.open_joins())}
 
     @router.get('/chat/treasure-hunt/progress')
     def treasure_hunt_progress(): return ai.treasure_hunt.progress()
@@ -66,9 +70,73 @@ def create_router(ai,settings,device):
                 ai.display.publish('completion', house=body.house, challenge=1)
             return progress
 
+    @router.post('/chat/treasure-hunt/restart')
+    async def restart(body: ChallengeRestart):
+        async with ai.agents['treasure_hunt'].lock:
+            progress, houses = ai.treasure_hunt.restart_challenge(body.house, body.challenge)
+            if len(houses) == len(HOUSES):
+                ai.display.publish('clear')
+            else:
+                ai.display.publish('clear', houses=houses)
+            return progress
+
     @router.post('/chat/treasure-hunt/release/{house}')
-    def release(house: House):
-        return ai.treasure_hunt.release(house)
+    async def release(house: House):
+        return await free_dobby(house)
+
+    @router.post('/chat/treasure-hunt/socks/{house}')
+    async def socks(house: House, body: SocksNumber):
+        return await free_dobby(house, body.number)
+
+    async def free_dobby(house, number=None):
+        async with ai.agents['treasure_hunt'].lock:
+            team, fresh = ai.treasure_hunt.release(house, number)
+            if fresh:
+                ai.display.publish('release', house=house)
+            return team
+
+    @router.get('/chat/treasure-hunt/horcruxes')
+    def horcrux_catalogue(): return ai.treasure_hunt.horcrux_catalogue()
+
+    @router.post('/chat/treasure-hunt/horcruxes/{house}')
+    async def strike(house: House, body: HorcruxStrike):
+        async with ai.agents['treasure_hunt'].lock:
+            team, correct, won = ai.treasure_hunt.strike(house, body.horcrux, body.weapon)
+            if won:
+                ai.display.publish('completion', house=house, challenge=3)
+            return {'team': team, 'correct': correct}
+
+    @router.get('/chat/treasure-hunt/join')
+    def open_joins(request: Request, response: Response):
+        response.headers['Cache-Control'] = 'no-store'
+        origin = ai.treasure_hunt.qr_origin() or scan_origin(request.url)
+        joins = ai.treasure_hunt.open_joins()
+        for item in joins:
+            png = qr_png(origin, item['house'], item.pop('token'), 'join')
+            item.update(origin=origin, image='data:image/png;base64,' + base64.b64encode(png).decode())
+        return joins
+
+    @router.delete('/chat/treasure-hunt/join/{house}', status_code=204)
+    def close_join(house: House): ai.treasure_hunt.close_join(house)
+
+    @router.post('/chat/treasure-hunt/phones/{house}/reset', status_code=204)
+    def reset_phones(house: House): ai.treasure_hunt.reset_phones(house)
+
+    @router.get('/chat/treasure-hunt/qr')
+    def qr_setup(request: Request):
+        return {'origin': scan_origin(request.url), 'houses': ai.treasure_hunt.qr_places()}
+
+    @router.get('/chat/treasure-hunt/qr/{house}')
+    def qr_code(house: House, origin: str = Query(max_length=200), item: QrItem = 'dobby'):
+        ai.treasure_hunt.qr_origin(save=clean_origin(origin))
+        return Response(qr_png(origin, house, ai.treasure_hunt.house_token(house, item), item),
+                        media_type='image/png', headers={'Cache-Control': 'no-store'})
+
+    @router.get('/chat/treasure-hunt/qr-zip')
+    def qr_codes(origin: str = Query(max_length=200), house: House | None = None):
+        ai.treasure_hunt.qr_origin(save=clean_origin(origin))
+        return Response(qr_zip(origin, ai.treasure_hunt, [house] if house else HOUSES),
+                        media_type='application/zip', headers={'Cache-Control': 'no-store'})
 
     @router.get('/chat/participants',response_model=list[ParticipantView])
     def participants(): return ai.participants.list()

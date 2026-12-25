@@ -1,0 +1,32 @@
+{
+  "horcruxes": {
+    "diary": {
+      "qr_location": "On the refrigerator side",
+      "clue": "I keep winter inside me all year long."
+    },
+    "ring": {
+      "qr_location": "Under the dining table",
+      "clue": "Everyone gathers around me when they are hungry. Look below."
+    },
+    "locket": {
+      "qr_location": "Behind the window curtain",
+      "clue": "I dance when the wind visits and hide the sun."
+    },
+    "cup": {
+      "qr_location": "On the fire extinguisher stand",
+      "clue": "I am dressed in red and wait for a fire I hope never comes."
+    },
+    "diadem": {
+      "qr_location": "Inside the umbrella stand",
+      "clue": "My guests are wet when it rains and forgotten when it shines."
+    },
+    "harry": {
+      "qr_location": "Beside the wash basin",
+      "clue": "Clean hands leave me, and dirty hands visit me."
+    },
+    "nagini": {
+      "qr_location": "Behind the dustbin",
+      "clue": "I eat what nobody wants. Look behind me."
+    }
+  }
+}

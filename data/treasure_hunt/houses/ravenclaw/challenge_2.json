@@ -3,10 +3,11 @@
   "unlock_after": "challenge_1",
   "title": "Free Dobby",
   "start_message": "Choose one Dobby. Four teammates must find the socks. Dobby, stay here and tell me your house for a hint.",
+  "socks_number": "6968",
   "qr_location": "On the end of the bookshelf",
   "hints": [
     "A thousand voices sleep here in silence.",
     "Look where stories stand shoulder to shoulder."
   ],
-  "next_clue": "Gather your house at the starting point and ask the organizer for the sealed envelope marked Ravenclaw."
+  "next_clue": "Voldemort has seven lives. Gather your whole house, then use these clues to find and scan all seven Horcruxes."
 }

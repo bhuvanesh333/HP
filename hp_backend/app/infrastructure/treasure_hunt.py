@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from app.core.exceptions import DomainError
+from app.infrastructure import phones
 from app.infrastructure.hunt_config import load_hunt_config
 from app.infrastructure.participants import HOUSES
 
@@ -20,6 +21,18 @@ def normalized(value):
 
 def spoken(value):
     return normalized(re.sub(r'[^\w\s]', ' ', normalized(value)))
+
+
+HORCRUXES = ('diary', 'ring', 'locket', 'cup', 'diadem', 'harry', 'nagini')
+
+DIGITS = {word: str(i) for i, word in enumerate(
+    'zero one two three four five six seven eight nine'.split())}
+
+
+def number_in(text):
+    """Read a typed or spoken number, such as 4821, 4 8 2 1 or four eight two one."""
+    words = (DIGITS.get(word, word) for word in spoken(text).split())
+    return ''.join(word for word in words if re.fullmatch('[0-9]+', word))
 
 
 def configured(value):
@@ -87,6 +100,9 @@ class TreasureHunt:
         with self.connect() as db:
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS house_codes (house TEXT PRIMARY KEY, token TEXT UNIQUE);
+                CREATE TABLE IF NOT EXISTS horcrux_codes (
+                    house TEXT, horcrux TEXT, token TEXT UNIQUE, PRIMARY KEY(house, horcrux)
+                );
                 CREATE TABLE IF NOT EXISTS hunt_sessions (
                     id TEXT PRIMARY KEY, house TEXT, pending_question TEXT,
                     hint_counts TEXT NOT NULL DEFAULT '{}'
@@ -109,32 +125,166 @@ class TreasureHunt:
                     ON hunt_conversation(house, id);
             ''')
 
+            phones.create_tables(db)
             for house in HOUSES:
                 db.execute('INSERT OR IGNORE INTO house_codes VALUES (?,?)', (house, secrets.token_urlsafe(24)))
+                for horcrux in HORCRUXES:
+                    db.execute('INSERT OR IGNORE INTO horcrux_codes VALUES (?,?,?)',
+                               (house, horcrux, secrets.token_urlsafe(24)))
 
-    def release(self, house):
+    @staticmethod
+    def is_socks_number(config, house, number):
+        expected = str(config['houses'][house]['challenges']['challenge_2'].get('socks_number', ''))
+        if not re.fullmatch('[0-9]{4}', expected):
+            raise DomainError('Ask the organizer to set the number for your socks.', 409)
+        return secrets.compare_digest(expected, number)
+
+    def release(self, house, number=None):
+        """Free Dobby with the number on the socks, or as the organizer when no number is given."""
         config = self.config()
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             state = self.state(db, config, house)
             step = state['challenge_2']
-            if step['status'] != 'unlocked' or not step.get('visit'):
-                raise DomainError('Unlock the challenge and have Dobby introduce their house first.', 409)
-            if 'pin' not in step:
-                step['pin'] = str(HOUSES.index(house)+1) + f'{secrets.randbelow(10000000):07d}'
-                self.save_state(db, house, state)
-            return {'pin': step['pin']}
+            if step['status'] == 'locked':
+                raise DomainError('Complete Challenge 1 first.', 409)
+            if number is not None and not self.is_socks_number(config, house, number):
+                raise DomainError('That is not the number on your socks. Check all four digits.', 403)
+            fresh = not step.get('released')
+            step['released'] = True
+            self.save_state(db, house, state)
+            phones.open_join(db, house)
+            return self.public_state(house, state), fresh
 
-    def scan(self, house, token, pin):
+    def join_phone(self, house, token, phone):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            return phones.join(db, house, token, phone)
+
+    def open_joins(self):
+        with self.connect() as db:
+            return phones.open_joins(db)
+
+    def close_join(self, house):
+        with self.connect() as db:
+            phones.close_join(db, house)
+
+    def reset_phones(self, house):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            phones.forget(db, house)
+
+    def qr_origin(self, save=None):
+        """Joining and scanning must use the same address, because a phone's cookie belongs to one address."""
+        with self.connect() as db:
+            if save:
+                phones.save_origin(db, save)
+            return phones.saved_origin(db)
+
+    @staticmethod
+    def horcruxes(config, house):
+        """Return the house's seven Horcruxes, or nothing until every part is configured."""
+        try:
+            shared = config['challenge_3']
+            weapons = {weapon['id'] for weapon in shared['weapons']}
+            known = {item['id']: item for item in shared['horcruxes']}
+            places = config['houses'][house]['challenges']['challenge_3']['horcruxes']
+            items = [{'id': i, 'name': known[i]['name'], 'weapon': known[i]['weapon'], 'clue': places[i]['clue']}
+                     for i in HORCRUXES]
+        except (KeyError, TypeError):
+            return []
+        return items if all(item['weapon'] in weapons and configured(item['name']) and configured(item['clue'])
+                            for item in items) else []
+
+    def horcrux_catalogue(self):
+        """Names for the projector. The matching weapons stay on the server."""
+        shared = self.config().get('challenge_3', {})
+        return {key: [{'id': item['id'], 'name': item['name']} for item in shared.get(key, [])]
+                for key in ('horcruxes', 'weapons')}
+
+    def qr_places(self):
+        """List every house's codes and where the organizer should hide each one."""
+        config = self.config()
+        result = {}
+        for house in HOUSES:
+            steps = config['houses'].get(house, {}).get('challenges', {})
+            places = steps.get('challenge_3', {}).get('horcruxes', {})
+            result[house] = [{'id': 'dobby', 'name': 'Dobby', 'location': steps.get('challenge_2', {}).get('qr_location')},
+                             *({'id': item['id'], 'name': item['name'], 'location': places[item['id']].get('qr_location')}
+                               for item in self.horcruxes(config, house))]
+        return result
+
+    def phone_clues(self, house):
+        config = self.config()
+        with self.connect() as db:
+            found = self.state(db, config, house).get('challenge_3', {}).get('found', [])
+        return [{'name': item['name'], 'clue': item['clue'], 'found': item['id'] in found}
+                for item in self.horcruxes(config, house)]
+
+    def find_horcrux(self, house, token, phone=None):
+        config = self.config()
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT horcrux FROM horcrux_codes WHERE house=? AND token=?', (house, token)).fetchone()
+            item = row and next((i for i in self.horcruxes(config, house) if i['id'] == row['horcrux']), None)
+            if not item:
+                raise DomainError('This QR code is not valid. Ask the organizer.', 403)
+            phones.refuse_other_house(db, house, phone)
+            state = self.state(db, config, house)
+            step = state.get('challenge_3')
+            if not step:
+                raise DomainError('This is locked for your house. Finish your current challenge first.', 409)
+            phones.require_joined(db, house, phone)
+            fresh = item['id'] not in step['found']
+            if fresh:
+                step['found'].append(item['id'])
+                self.save_state(db, house, state)
+            return item['name'], step['found'], fresh
+
+    def strike(self, house, horcrux, weapon):
+        """Use a weapon on a Horcrux. One wrong match brings back all seven lives."""
+        config = self.config()
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            state = self.state(db, config, house)
+            step = state.get('challenge_3')
+            items = {item['id']: item for item in self.horcruxes(config, house)}
+            if not step or not items or len(step['found']) < len(HORCRUXES):
+                raise DomainError('Find all seven Horcruxes first.', 409)
+            correct = items[horcrux]['weapon'] == weapon
+            won = False
+            if horcrux in step['killed']:
+                correct = True  # A repeated request must not undo progress.
+            elif correct:
+                step['killed'].append(horcrux)
+                won = len(step['killed']) == len(HORCRUXES)
+                if won:
+                    step.update(status='completed', completed_at=datetime.now(timezone.utc).isoformat())
+                    state['active_challenge_id'] = None
+            else:
+                step['killed'] = []
+            self.save_state(db, house, state)
+            return self.public_state(house, state), correct, won
+
+    def house_token(self, house, item='dobby'):
+        with self.connect() as db:
+            if item != 'dobby':
+                return db.execute('SELECT token FROM horcrux_codes WHERE house=? AND horcrux=?', (house, item)).fetchone()[0]
+            return db.execute('SELECT token FROM house_codes WHERE house=?', (house,)).fetchone()[0]
+
+    def scan(self, house, token, phone=None):
         config = self.config()
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             state = self.state(db, config, house)
             step = state['challenge_2']
             expected = db.execute('SELECT token FROM house_codes WHERE house=?', (house,)).fetchone()[0]
-            if (not step.get('pin') or not secrets.compare_digest(expected, token)
-                    or not secrets.compare_digest(step['pin'], pin)):
-                raise DomainError('Check your house, QR and release code with the organizer.', 403)
+            if not secrets.compare_digest(expected, token):
+                raise DomainError('This QR code is not valid. Ask the organizer.', 403)
+            phones.refuse_other_house(db, house, phone)
+            if not step.get('released'):
+                raise DomainError('Dobby is not released yet. Give Dobby the socks first, then try again.', 409)
+            phones.require_joined(db, house, phone)
             clue = config['houses'][house]['challenges']['challenge_2'].get('next_clue')
             if not configured(clue):
                 raise DomainError('Ask the organizer to configure the next clue.', 409)
@@ -142,24 +292,43 @@ class TreasureHunt:
             if fresh:
                 step.update(status='completed', completed_at=datetime.now(timezone.utc).isoformat())
                 state['active_challenge_id'] = 'challenge_3'
-                self.save_state(db, house, state)
+            if 'challenge_3' not in state and self.horcruxes(config, house):
+                state['challenge_3'] = dict(status='unlocked', completed_at=None, found=[], killed=[])
+            self.save_state(db, house, state)
             return clue, fresh
 
     def dobby_turn(self, config, step, turn, session, explicit, text):
         house = turn['house']
-        hints = config['houses'][house]['challenges']['challenge_2'].get('hints')
+        second = config['houses'][house]['challenges']['challenge_2']
+        hints = second.get('hints')
+        number = number_in(text)
         if step['status'] == 'completed':
             turn.update(action='finished', fixed_reply='Your house has freed Dobby! Reopen your scan for the next clue.')
-        elif hints:
+        else:
             if explicit:
                 step['visit'] = session
             if step.get('visit') != session:
-                if re.search(r'\b(qr|hint|socks?|dobby|where|clue)\b', normalized(text)):
+                if len(number) > 2 or re.search(r'\b(qr|hint|socks?|dobby|where|clue)\b', normalized(text)):
                     turn.update(action='introduce', fixed_reply='Dobby, tell me your house first.')
+            elif len(number) > 2 and step.get('released'):
+                turn.update(action='already_released', fixed_reply='Dobby is already released! Go and find your house QR code.')
+            elif len(number) > 2:
+                try:
+                    correct = self.is_socks_number(config, house, number)
+                except DomainError as exc:
+                    turn.update(action='number_unconfigured', fixed_reply=exc.message)
+                    return
+                if correct:
+                    step['released'] = True
+                    turn.update(action='dobby_released', fixed_reply=(
+                        f'Dobby of {house.title()} is released! First scan the Join QR on the display with your phones. Only Dobby may now go and scan your house QR code.'))
+                else:
+                    turn.update(action='wrong_number', fixed_reply=(
+                        'That is not the number on your socks. Check all four digits and tell me again.'))
             elif explicit and not re.search(r'\b(qr|hint|where)\b', normalized(text)):
-                turn.update(action='welcome', fixed_reply=f'Welcome, Dobby of {house.title()}! Ask me for a hint about your QR code.')
+                turn.update(action='welcome', fixed_reply=f'Welcome, Dobby of {house.title()}! Ask me for a QR hint, or tell me the number on your socks.')
             else:
-                safe = [h for h in hints if configured(h) and self.safe_response(config, h)]
+                safe = [h for h in hints or [] if configured(h) and self.safe_response(config, h)]
                 if safe:
                     index = step.get('hint', 0)
                     turn.update(action='qr_hint', fixed_reply=safe[min(index, len(safe)-1)])
@@ -199,13 +368,19 @@ class TreasureHunt:
             'house': house,
             'active_challenge_id': state['active_challenge_id'],
             'challenge_1': {key: state['challenge_1'][key] for key in ('status', 'completed_at', 'spell_attempt_count')},
-            'challenge_2': {key: state['challenge_2'][key] for key in ('status', 'completed_at')},
+            'challenge_2': {**{key: state['challenge_2'][key] for key in ('status', 'completed_at')},
+                            'released': bool(state['challenge_2'].get('released'))},
+            'challenge_3': state.get('challenge_3') or dict(status='locked', completed_at=None, found=[], killed=[]),
         }
 
     def progress(self):
         config = self.config()
         with self.connect() as db:
-            return [self.public_state(house, self.state(db, config, house)) for house in HOUSES]
+            return self.public_states(db, config)
+
+    def public_states(self, db, config):
+        return [{**self.public_state(house, self.state(db, config, house)), 'phones': phones.count(db, house)}
+                for house in HOUSES]
 
     @staticmethod
     def complete_first(state):
@@ -213,6 +388,35 @@ class TreasureHunt:
         state['challenge_1'].update(status='completed', stage='completed', completed_at=now)
         state['challenge_2']['status'] = 'unlocked'
         state['active_challenge_id'] = 'challenge_2'
+
+    def restart_challenge(self, house, number):
+        """Start one challenge again. Later challenges lock, and earlier ones stay complete."""
+        targets = HOUSES if house == 'all' else (house,)
+        if number == 1:
+            return self.edit_challenge_one(house, 'restart'), list(targets)
+        config = self.config()
+        restarted = []
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            last_id = db.execute('SELECT COALESCE(MAX(id), 0) FROM hunt_conversation').fetchone()[0]
+            for team in targets:
+                state = self.state(db, config, team)
+                if number == 2 and state['challenge_2']['status'] != 'locked':
+                    state['challenge_2'] = dict(status='unlocked', completed_at=None)
+                    state.pop('challenge_3', None)
+                    state.update(active_challenge_id='challenge_2', history_after_id=last_id)
+                    phones.forget(db, team)  # Dobby's release opens a new Join QR.
+                elif number == 3 and state.get('challenge_3'):
+                    state['challenge_3'] = dict(status='unlocked', completed_at=None, found=[], killed=[])
+                    state['active_challenge_id'] = 'challenge_3'
+                else:
+                    continue  # This house has not reached the challenge.
+                state['edited_after_id'] = last_id
+                self.save_state(db, team, state)
+                restarted.append(team)
+            if not restarted:
+                raise DomainError(f'Challenge {number} has not started yet.', 409)
+            return self.public_states(db, config), restarted
 
     def edit_challenge_one(self, house, status):
         config = self.config()
@@ -242,12 +446,15 @@ class TreasureHunt:
                         state['history_after_id'] = last_id
                     state.update(sorting_completed=True, active_challenge_id='challenge_1')
                     state['challenge_1'].update(status='in_progress', stage='paper_clues_received', completed_at=None)
+                    state.pop('challenge_3', None)
                     state['challenge_2'] = dict(status='locked', completed_at=None)
+                if state['challenge_2']['status'] == 'locked':
+                    phones.forget(db, team)  # The next group brings its own phones.
                 state['edited_after_id'] = last_id
                 self.save_state(db, team, state)
             if house == 'all':
                 db.execute("UPDATE hunt_sessions SET pending_question=NULL WHERE pending_question IS NOT NULL")
-            return [self.public_state(team, self.state(db, config, team)) for team in HOUSES]
+            return self.public_states(db, config)
 
     @staticmethod
     def aliases(config):
@@ -361,8 +568,10 @@ class TreasureHunt:
             secrets.extend(item.get('location') for item in first.get('puzzle_sets', []))
             for paper in first.get('paper_clues', []):
                 secrets.extend(paper[kind].get('text') for kind in ('visible_clue', 'hidden_clue'))
+            for place in house['challenges'].get('challenge_3', {}).get('horcruxes', {}).values():
+                secrets.extend([place.get('clue'), place.get('qr_location')])
             second = house['challenges'].get('challenge_2', {})
-            secrets.extend([second.get('qr_location'), second.get('next_clue'),
+            secrets.extend([second.get('qr_location'), second.get('next_clue'), str(second.get('socks_number', '')),
                             second.get('completion_rule', {}).get('expected_answer')])
         return bool(result) and not any(
             re.search(r'(?<!\w)' + re.escape(spoken(secret)) + r'(?!\w)', result)

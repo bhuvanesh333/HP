@@ -1,0 +1,32 @@
+{
+  "horcruxes": {
+    "diary": {
+      "qr_location": "Under the front desk",
+      "clue": "I greet every guest but never say hello. Look beneath me."
+    },
+    "ring": {
+      "qr_location": "Behind the door handle side of the main door",
+      "clue": "I open for all and keep no secrets. Look behind me."
+    },
+    "locket": {
+      "qr_location": "On the water dispenser",
+      "clue": "I am never thirsty, yet I give drinks all day."
+    },
+    "cup": {
+      "qr_location": "Under a chair in the last row",
+      "clue": "I have four legs but never walk. Try the last row."
+    },
+    "diadem": {
+      "qr_location": "Beside the light switches",
+      "clue": "One touch from you, and night becomes day."
+    },
+    "harry": {
+      "qr_location": "On the notice board",
+      "clue": "I wear papers and pins, and everyone reads me."
+    },
+    "nagini": {
+      "qr_location": "Under the bottom stair",
+      "clue": "I go up and down without moving. Look at my very first step."
+    }
+  }
+}

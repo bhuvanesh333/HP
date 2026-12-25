@@ -2,30 +2,70 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Free Dobby</title>
 <style>
+html{background:#080d1d}
 body{background:radial-gradient(ellipse at top,#263456,#080d1d) fixed;color:#fff5dc;font:1.17rem/1.5 Georgia;text-align:center;margin:12vh auto;padding:1rem;max-width:26rem}
 main{border:1px solid #b99a59;padding:1.5rem;border-radius:15px}
 h1,b{color:#ffd991}b{letter-spacing:.15em;font:small-caps 1.2rem Georgia}
-input,button{box-sizing:border-box;width:100%;padding:.85rem;font:inherit;text-align:center;margin:.6rem auto;border:0;border-radius:6px}
-button{background:#ffda90;color:#16203e}input{letter-spacing:.2em}
+button{box-sizing:border-box;width:100%;padding:.85rem;font:inherit;text-align:center;margin:.6rem auto;border:0;border-radius:6px}
+button{background:#ffda90;color:#16203e}[hidden]{display:none}
+ol{text-align:left;padding-left:1.5em;margin:1rem 0 0}li{margin:.7rem 0}li.found{color:#9df0b8}li small{display:block;letter-spacing:.04em}
 </style>
 <main><b id="team"></b><h1>Free Dobby</h1>
-<form><label>Enter the private code you received when you handed in the socks.
-<input name="pin" autocomplete="off" inputmode="numeric" required maxlength="8" pattern="[0-9]{8}"></label>
-<button>Reveal next clue</button></form><p role="status"></p></main>
+<p role="status">Checking your QR code...</p>
+<ol hidden></ol>
+<button hidden>Try again</button></main>
 <script>
-const [house,token]=location.hash.slice(1).split('/');
-const form=document.querySelector('form'), statusLine=document.querySelector('p');
-document.querySelector('b').textContent=house.toUpperCase()+' / Challenge 2';
-form.onsubmit=async e=>{
- e.preventDefault();
- statusLine.textContent='Checking your code...';
+const [house,token,kind]=location.hash.slice(1).split('/');
+const title=document.querySelector('h1'), statusLine=document.querySelector('p'), retry=document.querySelector('button'), list=document.querySelector('ol');
+const horcrux=kind==='horcrux', joining=kind==='join';
+document.querySelector('b').textContent=house?house+(horcrux?' / Horcrux':joining?' / Join':' / Challenge 2'):'';
+if(horcrux)title.textContent='A Horcrux!';
+if(joining)title.textContent='Join '+house[0].toUpperCase()+house.slice(1);
+function showClues(items){
+ list.replaceChildren(...items.map(item=>{
+  const row=document.createElement('li');
+  row.textContent=item.clue;
+  if(item.found){
+   row.className='found';
+   const name=document.createElement('small');
+   name.textContent='\u2713 Found: '+item.name;
+   row.append(name);
+  }
+  return row;
+ }));
+ list.hidden=!items.length;
+}
+async function scan(){
+ retry.hidden=true;
+ if(!house||!token){statusLine.textContent='Scan your house QR code to open this page.';return}
+ statusLine.textContent='Checking your QR code...';
  try{
-  const r=await fetch('/api/v1/dobby',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({house,token,pin:form.elements.pin.value})});
+  const r=await fetch('/api/v1/dobby'+(horcrux?'/horcrux':joining?'/join':''),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({house,token})});
   const data=await r.json();
-  if(!r.ok){statusLine.textContent=data.error?.message || 'Check your code.';return}
-  form.hidden=true;
-  document.querySelector('h1').textContent='Dobby is free!';
-  statusLine.textContent=data.clue;
- }catch{statusLine.textContent='Connection lost. Reconnect to the event network and try again.'}
-};
+  if(r.ok&&joining){
+   title.textContent='You are in '+house[0].toUpperCase()+house.slice(1)+'!';
+   statusLine.textContent='This phone is ready. Now scan only your own house QR codes, always with this phone.';
+   return;
+  }
+  if(r.ok&&horcrux){
+   const found=data.horcruxes.filter(item=>item.found).length;
+   title.textContent=data.name+' found!';
+   statusLine.textContent=found===data.horcruxes.length?'You have all seven! Go to the projector together and destroy them.':found+' of '+data.horcruxes.length+' found. Keep searching.';
+   showClues(data.horcruxes);
+   return;
+  }
+  if(r.ok){
+   title.textContent='Dobby is free!';
+   document.querySelector('b').textContent=house+' / Next challenge';
+   statusLine.textContent=data.clue;
+   showClues(data.horcruxes);
+   return;
+  }
+  statusLine.textContent=r.status===422?'This QR code is not valid. Ask the organizer.':data.error?.message||'Please try again.';
+ }catch{statusLine.textContent='Connection lost. Turn off mobile data, join the event Wi-Fi and try again.'}
+ retry.hidden=false;
+}
+retry.onclick=scan;
+addEventListener('hashchange',()=>location.reload());
+scan();
 </script></html>
