@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict');
+const ts=require('typescript');
+const vm=require('node:vm');
+const fs=require('node:fs');
+let time=0,taps=0,closed=false;
+const handlers={};
+const context={exports:{},location:{hostname:'localhost'},performance:{now:()=>time},
+  document:{hidden:false,addEventListener:(key,fn)=>handlers[key]=fn,removeEventListener:key=>delete handlers[key]},
+  navigator:{mediaSession:{setActionHandler:(key,fn)=>handlers[key]=fn}}};
+const src=fs.readFileSync('src/app/core/headset.ts','utf8');
+vm.runInNewContext(ts.transpile(src,{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}),context);
+const headset=new context.exports.Headset(()=>taps++,()=>{});
+const socket={close(){closed=true;}};
+headset.enable(()=>socket);
+socket.onmessage({data:'toggle'});
+handlers.pause();
+handlers.keydown({key:'MediaPlayPause',preventDefault(){}});
+assert.equal(taps,1);
+time+=500;
+handlers.play();
+assert.equal(taps,2);
+time+=500;
+context.document.hidden=true;
+handlers.togglemicrophone();
+assert.equal(taps,2);
+headset.disable();
+assert(closed);
+assert(!handlers.play&&!handlers.pause&&!handlers.keydown);
+socket.onmessage({data:'toggle'});
+assert.equal(taps,2);
+console.log('Toggle, duplicate suppression, hidden tab and cleanup passed');

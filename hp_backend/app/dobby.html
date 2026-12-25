@@ -1,0 +1,31 @@
+﻿<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Free Dobby</title>
+<style>
+body{background:radial-gradient(ellipse at top,#263456,#080d1d) fixed;color:#fff5dc;font:1.17rem/1.5 Georgia;text-align:center;margin:12vh auto;padding:1rem;max-width:26rem}
+main{border:1px solid #b99a59;padding:1.5rem;border-radius:15px}
+h1,b{color:#ffd991}b{letter-spacing:.15em;font:small-caps 1.2rem Georgia}
+input,button{box-sizing:border-box;width:100%;padding:.85rem;font:inherit;text-align:center;margin:.6rem auto;border:0;border-radius:6px}
+button{background:#ffda90;color:#16203e}input{letter-spacing:.2em}
+</style>
+<main><b id="team"></b><h1>Free Dobby</h1>
+<form><label>Enter the private code you received when you handed in the socks.
+<input name="pin" autocomplete="off" inputmode="numeric" required maxlength="8" pattern="[0-9]{8}"></label>
+<button>Reveal next clue</button></form><p role="status"></p></main>
+<script>
+const [house,token]=location.hash.slice(1).split('/');
+const form=document.querySelector('form'), statusLine=document.querySelector('p');
+document.querySelector('b').textContent=house.toUpperCase()+' / Challenge 2';
+form.onsubmit=async e=>{
+ e.preventDefault();
+ statusLine.textContent='Checking your code...';
+ try{
+  const r=await fetch('/api/v1/dobby',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({house,token,pin:form.elements.pin.value})});
+  const data=await r.json();
+  if(!r.ok){statusLine.textContent=data.error?.message || 'Check your code.';return}
+  form.hidden=true;
+  document.querySelector('h1').textContent='Dobby is free!';
+  statusLine.textContent=data.clue;
+ }catch{statusLine.textContent='Connection lost. Reconnect to the event network and try again.'}
+};
+</script></html>

@@ -20,7 +20,7 @@ Choose a house and open the paper you want to change. The current clues and spel
 
 - In `puzzle.json`, edit puzzle set locations, card faces, positions and `assembly.hints`.
 - In `spell.json`, edit `completion_spell` and `spell_hints`. Make sure the assembled card backs still spell the answer.
-- Each house also has `house.json` for its name and aliases and `challenge_2.json` for the next challenge. Challenge 2 is currently unconfigured.
+- Each house also has `house.json` for its name and aliases and `challenge_2.json` for the next challenge. Edit the sample QR locations, hints and next clues before play. See the backend README for printing.
 
 ## Shared files
 

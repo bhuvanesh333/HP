@@ -4,14 +4,9 @@ Use `/chat` for the organizer and `/display` for the audience. Chat replies have
 
 ## Run
 
-Start the backend, then:
+Run `npm ci` and `npm run build` before starting the backend with `python main.py` in hp_backend. Rebuild after frontend changes. For live development, `npm start` uses a separate development server with an API proxy to port 4020.
 
-```bash
-npm install
-HAT_BACKEND_URL=http://127.0.0.1:8027 npm start -- --host 0.0.0.0 --port 4227
-```
-
-Open http://localhost:4227 and sign in with the backend `ADMIN_TOKEN`. The root and all old page URLs lead to `/chat`. The token stays in tab session storage; sign out clears it.
+Open http://localhost:4020 and sign in with the backend `ADMIN_TOKEN`. The root and all old page URLs lead to `/chat`. The token stays in tab session storage; sign out clears it.
 
 Configure `GROQ_API_KEY`, `GROQ_MODEL`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` and optionally `ELEVENLABS_MODEL_ID` in the backend environment. Chat uses real providers. Credentials remain on the server.
 
@@ -42,7 +37,7 @@ Under **Challenge progress**, choose **Edit** beside a house, select **In progre
 
 ## Connections
 
-**Settings → Background music** loops the supplied `Harry Potter Theme Ringtone.mp3`, bundled as `public/audio/background-theme.mp3`. Music begins on the first interaction with the chat and remembers the on/off choice for the tab. It fades to silence over 0.7 seconds when a reply starts, stays silent through the announcement and ceremony clip, then returns over 1.8 seconds when playback ends or pauses. It continues while a new reply is being generated and stops when leaving the chat.
+Chat has no background music. The thinking voice and spoken replies are controlled in Settings.
 
 Group assignment audio plays the first ten seconds of the supplied Sorting Ceremony clip after the spoken announcement ends. Sending a new message immediately stops and resets current playback while the next reply is generated. The browser joins the announcement and clip into one WAV, so autoplay, pause, replay and downloads include both in sequence. Free talk and name clarifications keep their original speech audio. The bundled clip is `public/audio/sorting-ceremony.wav`.
 

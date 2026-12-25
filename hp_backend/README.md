@@ -1,12 +1,11 @@
 # Audio chat backend
 
-FastAPI serves a single chat workflow: message → Groq text → ElevenLabs MP3. Group selection stores participant names and assignments in SQLite. An optional device bridge reports playback; there are no recording or transcription services.
+FastAPI serves a single chat workflow: message → Groq text → ElevenLabs MP3. Group selection stores participant names and assignments in SQLite. An optional device bridge reports playback; Plan A transcribes microphone input locally with WhisperX.
 
 ## Run
 
 ```bash
-uv sync
-uv run uvicorn app.main:app --reload --reload-include .env --host 0.0.0.0 --port 8027
+uv run --extra voice python main.py
 ```
 
 For first-time setup, copy `.env.example` to `.env` and configure:
@@ -124,7 +123,19 @@ Live progress and conversation routing are stored in `treasure_hunt.db` beside `
 
 An administrator can send `{"house":"gryffindor","status":"in_progress"}` to the progress endpoint with PATCH. Use `completed` to unlock Challenge 2 or `in_progress` to reopen Challenge 1 and lock Challenge 2. A manual correction keeps the attempt count. Restart is available only for all four houses together. Send `{"house":"all","status":"restart"}` to clear attempts, hints and completion times. The UI labels the initial Challenge 1 state `Not started`. The first visit starts it automatically. A restart keeps the old transcript on disk and excludes it from the next round.
 
-Each house has a `challenge_2.json` placeholder for future mechanics. If configured as `ready`, its `start_message` is announced after completion; otherwise the hat says the details are pending. This implementation verifies Challenge 1 only and does not assume that Challenge 2 requires a spell or code.
+### Free Dobby
+
+Edit each house's `challenge_2.json` in `data/treasure_hunt/houses`. Replace the example `qr_location`, matching `hints` and mobile-only `next_clue`. Prepare the socks and any follow-up props.
+
+On trusted event Wi-Fi, use the PC's actual LAN address and the same port as the main server.
+
+```
+uv run --extra voice python print_codes.py http://192.168.31.133:4020
+```
+
+Print the private `.env.codes.html` sheet and hide each card at its matching location. Reprint after a server address, port or database change. Chat, the projector and scans share TCP 4020.
+
+Open /display before Challenge 1 ends. Use Select group to revisit the rules. In Chat choose Treasure hunt and New team for each visit. Have Dobby name the house and request hints. After the socks return, click Confirm socks and give the private code only to Dobby. Scanning the matching QR and entering that code reveals the next clue. Rescans with the code reopen it. Reopening Challenge 1 invalidates the release code.
 
 ## Tests
 
@@ -137,3 +148,33 @@ Tests use temporary audio directories and mocked HTTP responses. They verify the
 Tamil replies use present-day conversational spoken Tamil by default, including local Free Talk outage notices. The hat keeps its magical humour without literary or old-fashioned Tamil. Tamil-script input gets Tamil script; Tanglish input gets Tanglish unless the visitor requests another script. An explicit request for formal Tamil is still honoured.
 
 Tamil Free Talk adds playful theatrical reactions (such as “ஹ்ம்ம்ம்... ஆஹா...”), friendly teasing, magical boasts and short chuckles while continuing from the visitor’s actual answer. Name questions are optional, and mind-reading jokes are playful guesses. The same style applies in Tanglish.
+
+### Voice input on Windows
+
+Use Python 3.12 and run `uv sync --extra voice` from hp_backend. Keep the extra enabled with `uv run --extra voice python main.py`. The first utterance loads WhisperX on CPU and downloads the multilingual base model if no local model exists. Set WHISPERX_MODEL to a local CTranslate2 model directory to use a preloaded model. Language detection is automatic unless you set WHISPERX_LANGUAGE (for example ta or en).
+
+Open Chat on localhost or HTTPS. In Settings select Plan A, then Start microphone and allow access. The browser sends 16 kHz mono PCM to the authenticated backend after a one-second pause or 29 seconds of speech. WhisperX translates speech locally into English before sending it to the selected chat mode. Replies use English or Tanglish in Latin letters. Keyboard input stays as typed. Stop microphone before private conversations. Plan B keeps keyboard input. ElevenLabs voice is a separate output setting.
+
+### ESP32 talking output over WebSocket
+
+Use one backend process and a trusted local Wi-Fi network. Install the Arduino WebSockets library by Markus Sattler (tested with 2.7.2). In firmware/nodemcu_talking/config.h keep BACKEND_URL in the form `http://PC_IP:4020` and set DEVICE_TOKEN to match the server. Upload nodemcu_talking.ino and open Serial Monitor at 115200 baud.
+
+The board opens `ws://PC_IP:4020/api/v1/device/ws` using a Bearer authorization header. The server pushes the current state on connection and on changes, e.g. `{"talking":1}`. Idle heartbeats run every 15 seconds. Active state refreshes once per second so the board can clear TALKING_PIN after three seconds without updates. Playback leases expire after five seconds without browser activity. The same socket carries proximity readings and serial messages. GET /api/v1/device/talking and POST /api/v1/device/messages remain available to old firmware.
+
+The output is a binary talking signal, not a servo PWM driver. Thinking voice and spoken replies share this signal. Browser status and projector requests are separate from the device connection.
+
+### Lip motors
+
+Open Arduino controls from Chat or visit /arduino. With power disconnected, move the upper-right signal from GPIO27 to GPIO25. Upper left and right use GPIO14 and GPIO25. Lower left and right use GPIO26 and GPIO27. The three-channel upgrade clears holds and unlocks all motors. D25 mirrors D14 by default. Enable D27 mirroring to replace its independent output with the reverse of D26.
+
+Mirrored output equals 180 degrees minus the trimmed left angle plus the right trim. Tests run one cycle without saving. Center and reset hold all motors at 90 or 0 degrees regardless of trim until unlocked, even after reconnect. Emergency stop requests PWM shutdown over the network. It cannot cut power.
+
+Enter closed and open angles in degrees. A lower open value reverses the sweep. Equal angles hold a channel still. The full swing time is the duration of a closed-open-closed cycle in milliseconds. All outputs use the same phase. Angles are nominal, with 50 Hz PWM and 500 to 2500 microsecond pulses across the full scale. Calibrate the linkage with small movements first.
+
+Save and lock applies the closed angles immediately and enables movement during reported speech, including the thinking voice. After speech the firmware returns to closed. Unlock and stop disables PWM and preserves the values for editing. The server saves calibration in an ignored .env.lips.json file alongside the participants database. Board acknowledgement confirms configuration only. There is no position feedback. Unlocked is the initial state.
+
+### Audio-reactive movement
+
+Refresh Chat and Arduino controls after updating. Choose Unlock and stop, choose a movement mode, adjust the controls, then Save and lock. Audio reactive uses the current time of Chat playback, including local recordings, the speaker test and the thinking clip. Keep Chat open. Audio from other apps is outside this feature. Each clip is decoded locally in memory, so short recordings work best.
+
+Chat sends level and pitch estimates at 50 ms intervals. Sensitivity increases response to quieter speech. Smoothness slows changes, while the silence threshold closes the mouth immediately below the gate. Maximum opening limits the fraction of each calibrated range during reactive speech. Tests use the full range. Fixed swing uses the ESP32 to pick varied targets within that range for as long as the Hat is speaking. Each stroke takes 25 to 56 percent of the base swing time. All four motors follow the same opening fraction and return to their calibrated closed angles when speech ends. The live target indicates a command, not measured servo position. Firmware closes the mouth after 300 ms without a level update while connected. A disconnected board releases PWM. Use fixed swing if a recording fails to decode or the browser cannot keep up.

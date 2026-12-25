@@ -45,7 +45,7 @@ export class BackgroundMusic {
     const current=gain.value;
     gain.cancelScheduledValues(now);
     gain.setValueAtTime(current,now);
-    gain.linearRampToValueAtTime(playing?0:.2,now+(playing?.7:1.8));
+    gain.linearRampToValueAtTime(playing?0:.2,now+(playing ? 0.35 : 1.8));
   }
 
   destroy(){

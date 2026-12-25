@@ -9,6 +9,17 @@ export class ChatStore {
   private token=signal(sessionStorage.getItem('hat-token')||'');
   signedIn=signal(false);error=signal('');pending=signal(0);
 
+  openHeadset(){return this.openSocket('/api/v1/headset');}
+  openSpeechMonitor(){return this.openSocket('/api/v1/device/levels?monitor=true&speech=true');}
+  openLevels(monitor=false){return this.openSocket('/api/v1/device/levels'+(monitor?'?monitor=true':''));}
+  private openSocket(path:string){
+    const url=new URL(path,location.href);
+    url.protocol=location.protocol==='https:'?'wss:':'ws:';
+    const socket=new WebSocket(url);
+    socket.onopen=()=>socket.send(this.token());
+    return socket;
+  }
+
   private headers(){return new HttpHeaders({Authorization:`Bearer ${this.token()}`});}
   async request<T>(method:string,path:string,body?:unknown,timeoutMs?:number):Promise<T>{
     try{

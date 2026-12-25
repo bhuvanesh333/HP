@@ -1,4 +1,12 @@
-from fastapi import FastAPI
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from app.domain.models import House
+
+
+from fastapi import FastAPI, HTTPException, WebSocket
+from app.api.headset import headset
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -10,6 +18,19 @@ from app.api.router import create_router
 from app.infrastructure.device import DeviceBridge
 
 
+class Scan(BaseModel):
+    house: House
+    token: str = Field(pattern=r'^[a-zA-Z0-9_-]{32}$')
+    pin: str = Field(pattern=r'^[0-9]{8}$')
+
+
+class FrontendFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        if scope['path'].startswith('/api/'):
+            raise HTTPException(404)
+        return await super().get_response(path, scope)
+
+
 def create_app(settings=None):
     settings=settings or Settings()
     settings.validate()
@@ -18,7 +39,7 @@ def create_app(settings=None):
     ai=AI(settings,settings.audio_dir,participants)
     app=FastAPI(title='Audio Chat',version='1.0.0',description='Groq chat replies converted to downloadable audio by ElevenLabs.')
     app.state.ai=ai
-    app.state.device=DeviceBridge()
+    app.state.device=DeviceBridge(config_path=settings.participants_db.with_name('.env.presence.json'))
     app.add_middleware(CORSMiddleware,allow_origins=[origin.strip() for origin in settings.origins.split(',') if origin.strip()],allow_methods=['GET','POST','PATCH','DELETE'],allow_headers=['Authorization','Content-Type'])
 
     @app.exception_handler(DomainError)
@@ -33,10 +54,35 @@ def create_app(settings=None):
     async def unexpected(request,exc):
         return JSONResponse(status_code=500,content={'error':{'code':'internal_error','message':'Unable to complete the request. Please retry.'}})
 
+    @app.websocket('/api/v1/headset')
+    async def local_headset(socket: WebSocket):
+        await headset(socket, settings.admin_token)
+
     @app.get('/api/v1/health')
     def health(): return {'status':'ok'}
 
+    @app.get('/api/v1/dobby')
+    def mobile():
+        return FileResponse(Path(__file__).with_name('dobby.html'))
+
+    @app.post('/api/v1/dobby')
+    async def verify(body: Scan):
+        async with ai.agents['treasure_hunt'].lock:
+            clue, fresh = ai.treasure_hunt.scan(body.house, body.token, body.pin)
+            if fresh:
+                ai.display.publish('completion', house=body.house, challenge=2)
+            return {'clue': clue}
+
     app.include_router(create_router(ai,settings,app.state.device))
+    web = Path(__file__).resolve().parents[2] / 'hp_frontend/dist/hp-frontend/browser'
+    if (web / 'index.html').is_file():
+        @app.get('/arduino', include_in_schema=False)
+        @app.get('/chat', include_in_schema=False)
+        @app.get('/display', include_in_schema=False)
+        def angular_page():
+            return FileResponse(web / 'index.html', headers={'Cache-Control': 'no-cache'})
+
+        app.mount('/', FrontendFiles(directory=web, html=True), name='frontend')
     return app
 
 app=create_app()

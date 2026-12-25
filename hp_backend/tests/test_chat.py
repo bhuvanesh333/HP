@@ -125,7 +125,7 @@ def test_only_chat_and_device_routes_are_registered(chat):
     client,app,calls=chat
     assert client.get('/api/v1/health').json()=={'status':'ok'}
     paths=set(app.openapi()['paths'])
-    assert paths=={'/api/v1/health','/api/v1/chat/session','/api/v1/chat/audio','/api/v1/audio/files/{audio_id}','/api/v1/chat/participants','/api/v1/chat/participants/{person_id}','/api/v1/chat/treasure-hunt/progress',
+    assert paths=={'/api/v1/device/lips','/api/v1/chat/transcribe','/api/v1/dobby','/api/v1/chat/treasure-hunt/release/{house}','/api/v1/health','/api/v1/chat/session','/api/v1/chat/audio','/api/v1/audio/files/{audio_id}','/api/v1/chat/participants','/api/v1/chat/participants/{person_id}','/api/v1/chat/treasure-hunt/progress',
                    '/api/v1/display/events','/api/v1/device/playback','/api/v1/device/status','/api/v1/device/talking','/api/v1/device/messages'}
     assert not any(getattr(route,'path','').startswith('/ws') for route in app.routes)
     for path in ['/api/v1/hat/status','/api/v1/groups','/api/v1/participants','/api/v1/audio/library']:
@@ -295,13 +295,13 @@ def test_removed_treasure_hunt_is_unavailable(chat):
 
 
 @pytest.mark.parametrize('question,answer',[
-    ('தமிழில் பேசுங்கள். நிலா ஏன் ஒளிர்கிறது?','நிலா சூரிய ஒளியைத் திருப்பி அனுப்புவதால் ஒளிர்கிறது.'),
-    ('हिंदी में बताओ, पानी क्यों उबलता है?','गर्मी मिलने पर पानी भाप में बदलने लगता है।'),
-    ('తెలుగులో మాట్లాడండి. మొక్కలకు నీరు ఎందుకు అవసరం?','మొక్కలు పెరగడానికి నీరు అవసరం.'),
-    ('ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ. ಸೂರ್ಯ ಎಂದರೇನು?','ಸೂರ್ಯ ಒಂದು ನಕ್ಷತ್ರ.'),
-    ('മലയാളത്തിൽ പറയൂ. മഴ എങ്ങനെ ഉണ്ടാകുന്നു?','മേഘങ്ങളിലെ ജലത്തുള്ളികൾ താഴേക്ക് വീഴുമ്പോൾ മഴ ഉണ്ടാകുന്നു.'),
-    ('Explain gravity in French.','La gravité attire les objets les uns vers les autres.'),
-    ('Answer in Spanish: what is a star?','Una estrella es una enorme esfera de gas caliente.'),
+    ('தமிழில் பேசுங்கள். நிலா ஏன் ஒளிர்கிறது?','The moon reflects sunlight.'),
+    ('हिंदी में बताओ, पानी क्यों उबलता है?','Heat turns water into steam.'),
+    ('తెలుగులో మాట్లాడండి. మొక్కలకు నీరు ఎందుకు అవసరం?','Plants need water to grow.'),
+    ('ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ. ಸೂರ್ಯ ಎಂದರೇನು?','The sun is a star.'),
+    ('മലയാളത്തിൽ പറയൂ. മഴ എങ്ങനെ ഉണ്ടാകുന്നു?','Rain falls when droplets in clouds grow heavy.'),
+    ('Explain gravity in French.','Gravity attracts objects toward each other.'),
+    ('Answer in Spanish: what is a star?','A star is a huge ball of hot gas.'),
     ('Explain what a Python list is.','A Python list holds items in order. Even an old hat can keep that straight!'),
 ])
 def test_free_talk_passes_any_topic_and_multilingual_reply_to_speech(chat,monkeypatch,question,answer):
@@ -312,10 +312,10 @@ def test_free_talk_passes_any_topic_and_multilingual_reply_to_speech(chat,monkey
             body=json.loads(request.content)
             assert body['messages'][-1]=={'role':'user','content':question}
             prompt=body['messages'][0]['content']
-            # Free talk must answer any topic and follow the visitor's language.
+            # Free talk must answer any topic and use the configured reply languages.
             assert 'Answer questions directly' in prompt
-            assert "Match the visitor's language and script" in prompt
-            assert 'Follow language switches immediately' in prompt
+            assert "Reply only in English or conversational Tanglish" in prompt
+            assert 'Never use Tamil script' in prompt
             return httpx.Response(200,json={'choices':[{'message':{'content':answer}}]})
         return httpx.Response(200,content=b'mp3',headers={'content-type':'audio/mpeg'})
     monkeypatch.setattr(httpx,'AsyncClient',lambda **kwargs:AsyncClient(transport=httpx.MockTransport(handler),**kwargs))
@@ -361,3 +361,30 @@ def test_text_only_sorting_can_later_generate_and_reuse_audio(chat):
     replay=client.post('/api/v1/chat/audio',json={**body,'audio_enabled':True}).json()
     assert replay['audio_id']==voiced['audio_id']
     assert calls==[]
+
+
+def test_retry_tamil_script_before_speaking(chat, monkeypatch):
+    client, _, calls = chat
+    replies = iter(['\u0bb5\u0ba3\u0b95\u0bcd\u0b95\u0bae\u0bcd', 'Hello, friend!'])
+    def handler(request):
+        calls.append(request)
+        if request.url.host == 'api.groq.com':
+            return httpx.Response(200,json={'choices':[{'message':{'content':next(replies)}}]})
+        return httpx.Response(200,content=b'mp3',headers={'content-type':'audio/mpeg'})
+    monkeypatch.setattr(httpx,'AsyncClient',lambda **kwargs:AsyncClient(transport=httpx.MockTransport(handler),**kwargs))
+    result = client.post('/api/v1/chat/audio',json={'text':'Vanakkam','mode':'free_talk'})
+    assert result.json()['response'] == 'Hello, friend!'
+    assert json.loads(calls[-1].content)['text'] == 'Hello, friend!'
+
+
+def test_voice_requests_english_translation(monkeypatch):
+    pytest.importorskip('numpy')
+    from app.infrastructure import speech
+
+    class Model:
+        def transcribe(self, audio, batch_size, task):
+            assert task == 'translate'
+            return {'segments': [{'text': 'Where is the hidden key?'}]}
+
+    monkeypatch.setattr(speech, 'load_model', Model)
+    assert speech._decode(bytes([0, 64]) * 16000) == 'Where is the hidden key?'

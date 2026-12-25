@@ -1,9 +1,13 @@
-import { Component, computed, inject, signal, viewChildren, ElementRef, HostListener, OnDestroy } from '@angular/core';
+import { VoiceLevel } from '../core/voice-level';
+import { ThinkingVoice } from '../core/thinking-voice';
+import { ReplySpeaker, testTone } from '../core/reply-speaker';
+import { Headset } from '../core/headset';
+import { Microphone } from '../core/microphone';
+import { Component, computed, effect, untracked, inject, signal, viewChildren, ElementRef, HostListener, OnDestroy } from '@angular/core';
 import { ReactiveFormsModule, FormControl } from '@angular/forms';
 import { ChatStore } from '../core/chat-store';
 import { appendCeremony } from '../core/ceremony-audio';
-import { BackgroundMusic } from '../core/background-music';
-import { DeviceLink } from '../core/device-link';
+import { DeviceLink, PresenceSettings } from '../core/device-link';
 
 interface Person { id:string; name:string; house:string; }
 type ChallengeEdit='in_progress'|'completed';
@@ -19,35 +23,21 @@ interface Exchange extends Omit<AudioReply,'participant'> { id:string; participa
 @Component({selector:'app-chat',imports:[ReactiveFormsModule],providers:[DeviceLink],template:`
 <main class="chat-page">
 <header class="session-actions">
-  <div class="school-brand"><span class="school-crest" aria-hidden="true">H</span><div><span class="school-name">Hogwarts</span><span class="school-motto">School of Witchcraft &amp; Wizardry</span></div></div>
-  <button class="text-link sign-out" (click)="store.logout()">Sign out <span aria-hidden="true">↗</span></button>
+  <div class="school-brand"><span class="school-crest" aria-hidden="true">H</span><div><div class="sensor-line">
+  @if(device.status()?.nearby && device.status()?.connected){
+    <span class="proximity" title="Ultrasonic sensor detected someone nearby">Nearby</span>
+  }@else{<span class="school-motto">Hogwarts</span>}
+  </div><h1>The Sorting Hat</h1></div></div>
+  <nav><a href="/display" target="_blank" rel="noopener" aria-label="Open projector display"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>Projector</a>
+  <button class="text-link sound-link" (click)="soundPanel.focus();soundPanel.scrollIntoView()">Audio</button>
+  <button class="text-link sign-out" (click)="store.logout()">Sign out</button></nav>
 </header>
-<div class="page-heading"><div class="heading-copy"><p class="eyebrow">The enchanted common room</p><h1>The Sorting Hat</h1><p class="hero-description">A thousand stories beneath the brim. Yours is next.</p></div>
-<details class="chat-settings"><summary>Settings</summary>
-<a href="/display" target="_blank" rel="opener">Open projector display ↗</a>
-<label for="chat-mode">Chat mode</label><select id="chat-mode" [value]="mode()" [disabled]="busy()||saving()" (change)="changeMode($event)">
+<div class="workspace">
+<section class="chat" aria-label="Audio chat">
+<div class="chamber-toolbar"><div class="mode-picker"><label for="chat-mode">Chat mode</label><select id="chat-mode" [value]="mode()" [disabled]="busy()||saving()" (change)="changeMode($event)">
 @for(option of modes;track option.value){<option [value]="option.value" [selected]="option.value===mode()">{{option.label}}</option>}
 </select>
-<label class="autoplay-option"><input type="checkbox" [checked]="audioEnabled()" [disabled]="busy()" (change)="changeAudioEnabled($event)"> ElevenLabs voice</label>
-<p class="muted">Turn off for text replies with no ElevenLabs API calls.</p>
-<label class="autoplay-option"><input type="checkbox" [disabled]="!audioEnabled()" [checked]="autoplay()" (change)="changeAutoplay($event)"> Autoplay audio replies</label>
-<label class="autoplay-option"><input type="checkbox" [checked]="musicEnabled()" (change)="changeMusic($event)"> Background music</label>
-@if(device.status();as deviceStatus){
-@if(deviceStatus.enabled){
-<p class="muted" role="status">NodeMCU: {{deviceStatus.connected?'Connected':'Waiting for connection'}} · talking={{deviceStatus.talking}}</p>
-@if(deviceStatus.last_message){<p class="muted">NodeMCU message: {{deviceStatus.last_message}}</p>}
-}
-}
-@if(musicBlocked()){
-<p class="muted" role="status">Background music could not start.</p>
-<button (click)="startMusic()">Play background music</button>
-}
-</details></div>
-<div class="house-ribbon" aria-label="Hogwarts houses">
-<span class="gryffindor"><i aria-hidden="true">G</i> Gryffindor</span><span class="slytherin"><i aria-hidden="true">S</i> Slytherin</span><span class="ravenclaw"><i aria-hidden="true">R</i> Ravenclaw</span><span class="hufflepuff"><i aria-hidden="true">H</i> Hufflepuff</span>
 </div>
-<section class="chat" aria-label="Audio chat">
-<div class="chamber-toolbar"><span class="mode-indicator"><span aria-hidden="true">✦</span> {{mode()==='group_selection'?'The sorting ceremony':mode()==='treasure_hunt'?'The treasure hunt':'A word with the hat'}}</span>
 @if(mode()==='free_talk'){
 <button class="visitor-button" [disabled]="busy()||saving()" (click)="newVisitor()"><span aria-hidden="true">↻</span> New visitor</button>
 }
@@ -55,7 +45,7 @@ interface Exchange extends Omit<AudioReply,'participant'> { id:string; participa
 <button class="visitor-button" [disabled]="busy()||saving()" (click)="newTeam()"><span aria-hidden="true">↻</span> New team</button>
 }
 </div>
-<div class="messages" aria-live="polite" [attr.aria-busy]="busy()">
+<div #messages class="messages" tabindex="0" aria-label="Conversation" aria-live="polite" [attr.aria-busy]="busy()">
 @for(entry of visibleExchanges();track entry.id){
 <p class="user-message">{{entry.participant}}</p>
 <article class="audio-reply">
@@ -74,19 +64,35 @@ interface Exchange extends Omit<AudioReply,'participant'> { id:string; participa
 } @empty {
 <div class="empty-chat">
 <div class="hat-illustration"><span class="hat-spark spark-one" aria-hidden="true">✧</span><img src="images/sorting-hat.svg" alt="An old, enchanted Sorting Hat" width="220" height="190"><span class="hat-spark spark-two" aria-hidden="true">✦</span></div>
-<p class="eyebrow">Come closer, young wizard</p><h2>The hat is listening.</h2>
-<p>{{mode()==='group_selection'?'Tell me your name, and let us discover where you belong.':mode()==='treasure_hunt'?'Tell me your house and where you are stuck. I will give you a small hint.':'Say hello. The hat has a few mischievous questions for you.'}}</p>
-<span class="empty-flourish" aria-hidden="true">──── ✧ ────</span>
+<p class="eyebrow">Hogwarts &nbsp; / &nbsp; {{mode()==='free_talk'?'Free talk':mode()==='treasure_hunt'?'Treasure hunt':'Group selection'}}</p>
+<h2>{{mode()==='free_talk'?'Ask the Hat':mode()==='treasure_hunt'?'Need a clue?':'Find your house'}}</h2>
+<p>{{mode()==='group_selection'?'Share your name to be sorted into a house.':mode()==='treasure_hunt'?'Tell me your house and where you are stuck. I will give you a small hint.':'Start with a question or a simple hello.'}}</p>
 </div>
 }
-@if(busy()){<p class="muted" role="status">{{audioEnabled()?'Creating audio…':'Creating reply…'}}</p>}
+@if(busy()){<p class="muted" role="status">{{audioEnabled()?'The Hat is thinking…':'Creating reply…'}}</p>}
 </div>
+<div class="input-switch" role="group" aria-label="Input plan">
+<button type="button" [attr.aria-pressed]="plan()==='A'" (click)="changePlan('A')"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>Voice <small>Plan A</small></button>
+<button type="button" [attr.aria-pressed]="plan()==='B'" (click)="changePlan('B')"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1m4 0h.1m4 0h.1m4 0h.1M6 12h.1m4 0h.1m4 0h.1m4 0h.1M8 15h8"/></svg>Keyboard <small>Plan B</small></button>
+</div>
+@if(plan()==='A'){
+<div class="composer voice" [class.recording]="micActive()">
+  <div class="composer-input">
+    <strong role="status"><i aria-hidden="true"></i>{{voiceStatus()}}</strong>
+    <button class="primary" type="button" [disabled]="!micActive()&&(busy()||saving())"
+      (click)="toggleMic()">{{micActive()?'Stop microphone':'Start microphone'}}</button>
+  </div>
+  <p class="composer-hint">Pause for one second to send. The mic resumes after each reply.</p>
+  @if(lastSpeech()&&busy()){<p>Heard &middot; {{lastSpeech()}}</p>}
+</div>
+}@else{
 <form class="composer" (submit)="$event.preventDefault();send()">
-<label class="composer-label" for="wizard-message">Your words, a little magic.</label>
-<div class="composer-input"><textarea id="wizard-message" aria-label="Message" [formControl]="message" maxlength="4000" rows="2" placeholder="Speak your mind, young wizard…" (keydown.enter)="onEnter($event)"></textarea>
+
+<div class="composer-input"><textarea id="wizard-message" aria-label="Message" [formControl]="message" maxlength="4000" rows="2" placeholder="Type a message..." (keydown.enter)="onEnter($event)"></textarea>
 <button class="primary" type="submit" [disabled]="busy()||saving()||!message.value.trim()">Send <span aria-hidden="true">✧</span></button></div>
 <p class="composer-hint">Enter to send <span aria-hidden="true">·</span> Shift + Enter for a new line</p>
 </form>
+}
 @if(mode()==='treasure_hunt'){
 <section class="group-table" aria-label="Treasure hunt progress">
 <div class="hunt-heading">
@@ -108,7 +114,10 @@ interface Exchange extends Omit<AudioReply,'participant'> { id:string; participa
 <button [disabled]="saving()" (click)="editingTeam.set(null)">Cancel</button></td>
 } @else {
 <td>{{team.challenge_1.status==='locked'?'Not started':statusLabel(team.challenge_1.status)}}</td>
-<td>{{statusLabel(team.challenge_2.status)}}</td>
+<td>{{statusLabel(team.challenge_2.status)}}
+@if(team.challenge_2.status==='unlocked'){
+<button (click)="release(team.house)">Confirm socks</button>
+}</td>
 <td><button [disabled]="busy()||saving()||huntLoading()||!!editingTeam()" [attr.aria-label]="'Edit Challenge 1 for '+houseLabel(team.house)" (click)="editChallenge(team)">Edit</button></td>
 }
 </tr>
@@ -144,10 +153,332 @@ interface Exchange extends Omit<AudioReply,'participant'> { id:string; participa
 </section>
 }
 </section>
-<footer class="school-footer"><span aria-hidden="true">✦</span> A little curiosity. A little courage. A little magic. <span aria-hidden="true">✦</span></footer>
+<aside #soundPanel tabindex="-1" class="sound-panel" aria-label="Audio controls">
+<a href="/arduino" target="_blank" rel="opener" class="hardware">Arduino controls <span>Motors &amp; sensor &#8599;</span></a>
+<div class="sound-heading"><h2>Audio setup</h2><span [class.on]="micActive()">{{micActive()?'Mic on':'Mic off'}}</span></div>
+<button type="button" class="refresh" (click)="findDevices()" [disabled]="micActive()">
+<svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>
+{{devices().length?'Refresh devices':'Allow access and list devices'}}</button>
+    @if(plan()==='A'){
+    <label>Microphone
+      <select [disabled]="micActive()" (change)="chooseInput($event)">
+        @if(inputId && inputMissing()){
+          <option [value]="inputId" selected disabled>Saved microphone unavailable</option>
+        }
+        <option value="">System default</option>
+        @for(d of devices();track d.deviceId+d.kind){
+          @if(d.kind==='audioinput'){<option [value]="d.deviceId" [selected]="d.deviceId===inputId">{{d.label}}</option>}
+        }
+      </select>
+    </label>
+    @if(micActive()){<small>Stop the microphone to switch inputs.</small>}
+    }
+    <label>Hat reply speaker
+      <select (change)="chooseSpeaker($event)">
+        @if(speaker.id && speakerMissing()){
+          <option [value]="speaker.id" selected disabled>{{speaker.label||'Saved speaker'}} (unavailable)</option>
+        }
+        <option value="">System default</option>
+        @for(d of devices();track d.deviceId+d.kind){
+          @if(d.kind==='audiooutput'&&d.deviceId!=='default'){<option [value]="d.deviceId" [selected]="d.deviceId===speaker.id">{{d.label}}</option>}
+        }
+      </select>
+    </label>
+    <button type="button" [disabled]="testing()||busy()" (click)="testSpeaker()"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>{{testing()?'Playing tone...':'Test speaker'}}</button>
+    <label>Play a recording through the Hat
+      <input type="file" accept="audio/*" (change)="selectClip($event)">
+    </label>
+    <small>Files play locally. Use Save and lock in Arduino controls to enable lip movement.</small>
+    @if(clipUrl()){
+      <audio #replyAudio style="width:100%" controls preload="auto" [src]="clipUrl()" aria-label="Hat recording" (play)="onAudioPlay($event)" (playing)="onAudioPlaying($event)" (waiting)="onAudioWaiting($event)" (seeking)="onAudioWaiting($event)" (pause)="onAudioWaiting($event)" (ended)="onAudioWaiting($event)" (error)="onAudioWaiting($event)"></audio>
+    }
+    @if(testStatus()){<p role="status">{{testStatus()}}</p>}
+
+@if(deviceError()){<p role="alert">{{deviceError()}}</p>}
+@if(plan()==='A'){
+  @if(autoMic() && config().detection){
+    <small role="status">{{presence()===null?'Waiting for sensor connection.':manualPause()?'Mic paused. Tap to resume or wait for the next visit.':'Automatic mic enabled. Keep Chat visible.'}}</small>
+  }
+  <label class="autoplay-option"><input type="checkbox" [checked]="headsetEnabled()" (change)="enableHeadset($event)"> Earphone tap control</label>
+  @if(headsetStatus()){<p role="status">{{headsetStatus()}} Play/pause toggles the mic.</p>}
+
+}
+<details class="preferences"><summary>Voice settings</summary>
+<label class="autoplay-option"><input type="checkbox" [checked]="audioEnabled()" [disabled]="busy()" (change)="changeAudioEnabled($event)"> ElevenLabs voice</label>
+<p class="muted">Turn off for text replies with no ElevenLabs API calls.</p>
+<label class="autoplay-option"><input type="checkbox" [disabled]="!audioEnabled()" [checked]="autoplay()" (change)="changeAutoplay($event)"> Autoplay audio replies</label>
+<label class="autoplay-option"><input type="checkbox" [disabled]="!audioEnabled()||!autoplay()" [checked]="thinkingEnabled()" (change)="changeThinking($event)"> Thinking voice while waiting</label>
+</details>
+</aside>
+</div>
 </main>
 `,styleUrl:'./chat.scss'})
 export class Chat implements OnDestroy {
+  plan=signal(sessionStorage.getItem('input-plan')==='A'?'A':'B');
+  micActive=signal(false);
+  voiceStatus=signal('Microphone off');
+  lastSpeech=signal('');
+  devices=signal<MediaDeviceInfo[]>([]);
+  deviceError=signal('');
+  inputId=localStorage.getItem('hat-input')||'';
+  speaker=new ReplySpeaker();
+  testing=signal(false);
+  testStatus=signal('');
+  private refreshDevices=()=>void this.listDevices().catch(()=>{});
+  inputMissing(){return !this.devices().some(d=>d.kind==='audioinput'&&d.deviceId===this.inputId);}
+  speakerMissing(){return !this.devices().some(d=>d.kind==='audiooutput'&&d.deviceId===this.speaker.id);}
+  autoMic=signal(localStorage.getItem('hat-auto-mic')!=='false');
+  autoVisitor=signal(localStorage.getItem('hat-auto-visitor')!=='false');
+  manualPause=signal(false);
+  visible=signal(!document.hidden);
+  config=computed<PresenceSettings>(()=>this.device.status()?.presence??{detection:true,distance:100,arrival:2,departure:5});
+  presence=computed(()=>{
+    const status=this.device.status();
+    return this.config().detection&&status?.enabled&&status.connected&&status.sensor_live?status.nearby:null;
+  });
+  private autoStarted=false;
+  private presenceTimer?:ReturnType<typeof setTimeout>;
+  private resetTimer?:ReturnType<typeof setTimeout>;
+  private visiting=false;
+  private resetPending=false;
+
+  @HostListener('window:storage',['$event'])
+  syncAutomation(event:StorageEvent){
+    if(event.key==='hat-auto-mic'){
+      this.autoMic.set(event.newValue!=='false');
+      this.manualPause.set(false);
+      if(!this.autoMic()&&this.autoStarted)this.stopMic();
+    }
+    if(event.key==='hat-auto-visitor'){
+      this.autoVisitor.set(event.newValue!=='false');
+      if(!this.autoVisitor())this.resetPending=false;
+    }
+  }
+
+  private finishVisit(){
+    if(!this.resetPending||this.destroyed)return;
+    if(this.busy()||this.saving()||this.processing||this.pendingAutoplay.size||
+        this.audioPlayers().some(p=>!p.nativeElement.paused&&!p.nativeElement.ended&&!p.nativeElement.error)){
+      this.resetTimer=setTimeout(()=>this.finishVisit(),250);
+      return;
+    }
+    this.resetPending=false;
+    for(const entry of this.visibleExchanges())if(entry.url)URL.revokeObjectURL(entry.url);
+    this.exchanges.update(entries=>entries.filter(entry=>entry.mode!==this.mode()));
+    if(this.mode()==='treasure_hunt')this.huntSessionId=this.newRequestId();
+    this.attempt=undefined;
+    this.lastSpeech.set('');
+    this.blockedAudio.set(null);
+  }
+
+  toggleMic(){
+    if(this.mic){
+      this.manualPause.set(this.autoMic()&&this.presence()===true);
+      this.stopMic();
+    }else{
+      this.manualPause.set(false);
+      void this.startMic();
+    }
+  }
+
+  private checkArrival(){
+    if(this.destroyed||document.hidden||!this.autoMic()||this.plan()!=='A'||
+       this.presence()!==true||this.manualPause()||this.mic)return;
+    // Wait for all playback to finish before opening the microphone.
+    if(this.resetPending||this.busy()||this.saving()||this.testing()||this.pendingAutoplay.size||
+       this.audioPlayers().some(p=>!p.nativeElement.paused&&!p.nativeElement.ended&&!p.nativeElement.error)){
+      this.presenceTimer=setTimeout(()=>this.checkArrival(),300);
+      return;
+    }
+    void this.startMic(true);
+  }
+
+  headsetEnabled=signal(false);
+  headsetStatus=signal('');
+  private headset=new Headset(
+    ()=>this.toggleMic(),
+    message=>this.headsetStatus.set(message)
+  );
+
+  enableHeadset(event:Event){
+    const enabled=(event.target as HTMLInputElement).checked;
+    this.headsetEnabled.set(enabled);
+    if(enabled)this.headset.enable(()=>this.store.openHeadset());
+    else this.headset.disable();
+  }
+
+  @HostListener('document:visibilitychange')
+  @HostListener('window:pagehide')
+  leaveChat(){
+    this.visible.set(!document.hidden);
+    if(!document.hidden&&this.plan()==='A'&&!this.headsetEnabled())return;
+    clearTimeout(this.presenceTimer);
+    this.manualPause.set(false);
+    this.headset.disable();
+    this.headsetEnabled.set(false);
+    if(this.mic)this.stopMic();
+  }
+
+  async findDevices(){
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      stream.getTracks().forEach(track=>track.stop());
+      await this.listDevices();
+      this.deviceError.set('');
+    }catch{this.deviceError.set('Allow microphone access on localhost or HTTPS.');}
+  }
+
+  private async listDevices(){
+    const items=await navigator.mediaDevices.enumerateDevices();
+    if(this.destroyed)return;
+    this.speaker.reconcile(items);
+    this.devices.set(items.filter(d=>d.label&&d.deviceId&&d.kind!=='videoinput'));
+  }
+
+  chooseInput(event:Event){
+    this.inputId=(event.target as HTMLSelectElement).value;
+    localStorage.setItem('hat-input',this.inputId);
+  }
+
+  chooseSpeaker(event:Event){
+    const select=event.target as HTMLSelectElement;
+    this.speaker.select(select.value,select.selectedOptions[0].text);
+    this.deviceError.set('');
+    this.testStatus.set('');
+    for(const {nativeElement} of this.audioPlayers()){
+      if(!nativeElement.paused)void this.setSpeaker(nativeElement);
+    }
+  }
+
+  async setSpeaker(player:HTMLAudioElement){
+    try{
+      await this.speaker.route(player);
+      this.deviceError.set('');
+      return true;
+    }catch(error:any){
+      if(!this.destroyed)this.deviceError.set(error.message);
+      return false;
+    }
+  }
+
+  clipUrl=signal('');
+  selectClip(event:Event){
+    const file=(event.target as HTMLInputElement).files?.[0];
+    if(!file)return;
+    this.stopPlayback();
+    if(this.clipUrl())URL.revokeObjectURL(this.clipUrl());
+    this.clipUrl.set(URL.createObjectURL(file));
+    this.levels.prepare(this.clipUrl(),file);
+  }
+
+  private tone?:HTMLAudioElement;
+  async testSpeaker(){
+    if(this.testing())return;
+    this.testing.set(true);
+    this.testStatus.set('');
+    this.mic?.listen(false);
+    clearTimeout(this.resumeTimer);
+    const tone=testTone();
+    const url=URL.createObjectURL(tone);
+    this.levels.prepare(url,tone);
+    const audio=this.tone=new Audio(url);
+    audio.onplaying=e=>this.onAudioPlaying(e);
+    audio.onwaiting=e=>this.onAudioWaiting(e);
+    audio.onpause=e=>this.onAudioWaiting(e);
+    try{
+      if(!await this.setSpeaker(audio)||this.tone!==audio)return;
+      const ended=new Promise<void>(resolve=>{audio.onended=()=>resolve();audio.onabort=()=>resolve();audio.onerror=()=>resolve();});
+      await audio.play();
+      await ended;
+      if(audio.error)throw Error();
+      this.testStatus.set('Test tone sent to '+(this.speaker.label||'System default')+'.');
+    }catch{this.deviceError.set('Test tone could not play. Check browser sound permissions.');}
+    finally{
+      this.tone=undefined;
+      this.speakingPlayers.delete(audio);
+      this.updateTalking();
+      URL.revokeObjectURL(url);
+      this.testing.set(false);
+      this.resumeMic();
+    }
+  }
+
+  private mic?:Microphone;
+  private resumeTimer?:ReturnType<typeof setTimeout>;
+  private processing=false;
+
+  changePlan(plan:'A'|'B'){
+    if(plan===this.plan())return;
+    this.headset.disable();
+    this.headsetEnabled.set(false);
+    this.manualPause.set(false);
+    this.stopMic();
+    this.plan.set(plan);
+    sessionStorage.setItem('input-plan',plan);
+  }
+
+  async startMic(automatic=false){
+    if(this.mic||this.busy()||this.saving())return;
+    this.autoStarted=automatic;
+    this.stopPlayback();
+    this.store.error.set('');
+    const mic=this.mic=new Microphone();
+    this.micActive.set(true);
+    this.voiceStatus.set('Opening microphone...');
+    try{
+      await mic.start(({data})=>{
+        if(this.mic!==mic||this.processing)return;
+        if(typeof data==='string')this.voiceStatus.set(data==='speech'?'Hearing speech...':'Listening...');
+        else void this.transcribe(mic,data);
+      },()=>{if(this.mic===mic)this.stopMic('Microphone disconnected. Try again.');},this.inputId);
+      if(this.mic===mic){this.resumeMic();void this.listDevices().catch(()=>{});}
+    }catch{
+      if(this.mic===mic)this.stopMic('Check microphone selection and permission on localhost or HTTPS.');
+    }
+  }
+
+  stopMic(status='Microphone off'){
+    this.autoStarted=false;
+    clearTimeout(this.resumeTimer);
+    this.mic?.close();
+    this.mic=undefined;
+    this.processing=false;
+    this.micActive.set(false);
+    this.voiceStatus.set(status);
+    this.lastSpeech.set('');
+  }
+
+  private resumeMic(){
+    clearTimeout(this.resumeTimer);
+    if(!this.mic||this.processing)return;
+    this.voiceStatus.set('Waiting for reply audio...');
+    this.resumeTimer=setTimeout(()=>{
+      if(!this.mic||this.processing||this.pendingAutoplay.size||
+        this.audioPlayers().some(p=>!p.nativeElement.paused&&!p.nativeElement.ended&&!p.nativeElement.error))return;
+      this.mic.listen(true);
+      this.voiceStatus.set('Listening...');
+    },450);
+  }
+
+  private async transcribe(mic:Microphone,pcm:ArrayBuffer){
+    this.processing=true;
+    this.voiceStatus.set('Transcribing with WhisperX...');
+    try{
+      const audio=new Blob([pcm],{type:'application/octet-stream'});
+      const result=await this.store.request<{text:string}>('POST','/chat/transcribe',audio,180000);
+      if(this.mic!==mic||!result.text.trim())return;
+      this.lastSpeech.set(result.text);
+      this.voiceStatus.set('Waiting for the Hat...');
+      if(this.saving()||this.busy())throw Error();
+      await this.send(result.text);
+      if(this.mic===mic&&this.store.error())this.stopMic('Reply failed. Check the error and restart the microphone.');
+    }catch(error:any){
+      if(this.mic===mic)this.stopMic(error.error?.error?.message||'Voice input failed. Try again or switch to Plan B.');
+    }finally{
+      if(this.mic===mic){this.processing=false;this.resumeMic();}
+    }
+  }
+
   store=inject(ChatStore);
   device=inject(DeviceLink);
   private speakingPlayers=new Set<HTMLAudioElement>();
@@ -156,10 +487,35 @@ export class Chat implements OnDestroy {
   mode=signal<ChatMode>(this.savedMode());
   audioEnabled=signal(sessionStorage.getItem('chat-audio-enabled')!=='false');
   autoplay=signal(sessionStorage.getItem('chat-autoplay')!=='false');
-  musicEnabled=signal(sessionStorage.getItem('chat-music')!=='false');
-  musicBlocked=signal(false);
-  private music=new BackgroundMusic();
+  thinkingEnabled=signal(localStorage.getItem('hat-thinking')!=='false');
+  private thinkingPlaying=false;
+  private thinking=new ThinkingVoice(this.speaker,playing=>{
+    if(this.thinkingPlaying===playing)return;
+    this.thinkingPlaying=playing;
+    this.updateTalking();
+  });
+
+  changeThinking(event:Event){
+    const enabled=(event.target as HTMLInputElement).checked;
+    this.thinkingEnabled.set(enabled);
+    localStorage.setItem('hat-thinking',String(enabled));
+    if(!enabled)this.thinking.stop();
+  }
+
+  private levels=new VoiceLevel(()=>this.store.openLevels(),()=>this.deviceError.set('Cannot analyse this clip. Try fixed swing.'));
+  private updateTalking(){
+    const active=[...this.speakingPlayers].find(a=>!a.paused&&!a.ended&&!a.error);
+    this.levels.follow(active??(this.thinkingPlaying?this.thinking.player:undefined));
+    this.device.setTalking(this.thinkingPlaying||!!active);
+  }
   blockedAudio=signal<string|null>(null);
+  private messages=viewChildren<ElementRef<HTMLElement>>('messages');
+  private showLatest(){
+    requestAnimationFrame(()=>{
+      const box=this.messages()[0]?.nativeElement;
+      if(box)box.scrollTop=box.scrollHeight;
+    });
+  }
   private audioPlayers=viewChildren<ElementRef<HTMLAudioElement>>('replyAudio');
   private pendingAutoplay=new Set<string>();
   exchanges=signal<Exchange[]>([]);busy=signal(false);
@@ -173,42 +529,66 @@ export class Chat implements OnDestroy {
   editName=new FormControl('',{nonNullable:true});editHouse=new FormControl('',{nonNullable:true});
   private attempt?:{text:string;mode:ChatMode;id:string};
   private destroyed=false;
+  private progressTimer=setInterval(()=>{
+    if(this.mode()==='treasure_hunt'&&!this.busy()&&!this.saving()&&!this.huntLoading()
+      &&!this.editingTeam()&&this.huntProgress().some(t=>t.challenge_2.status==='unlocked')){
+      void this.loadHuntProgress();
+    }
+  },5000);
 
   constructor(){
-    this.music.setEnabled(this.musicEnabled());
+    effect(()=>{
+      const nearby=this.presence();
+      untracked(()=>{
+        if(nearby===true)this.visiting=true;
+        else if(nearby===false&&this.visiting){
+          this.visiting=false;
+          this.manualPause.set(false);
+          if(this.autoMic()&&this.mic)this.stopMic();
+          if(this.autoVisitor()){
+            this.resetPending=true;
+            this.finishVisit();
+          }
+        }else if(nearby===null){
+          this.visiting=false;
+          if(this.autoStarted)this.stopMic();
+        }
+      });
+    });
+    effect(cleanup=>{
+      const mode=this.mode();
+      if(this.visible()&&this.autoMic()&&this.plan()==='A'&&this.presence()===true){
+        this.presenceTimer=setTimeout(()=>{if(mode===this.mode())this.checkArrival();},0);
+        cleanup(()=>clearTimeout(this.presenceTimer));
+      }
+    });
+    navigator.mediaDevices?.addEventListener?.('devicechange',this.refreshDevices);
+    this.refreshDevices();
     if(this.mode()==='group_selection')void this.loadPeople();
     if(this.mode()==='treasure_hunt')void this.loadHuntProgress();
   }
-  @HostListener('pointerdown')
-  @HostListener('keydown')
-  async startMusic(){
-    if(!this.musicEnabled()||this.destroyed)return;
-    const started=await this.music.start();
-    if(!this.destroyed&&this.musicEnabled())this.musicBlocked.set(!started);
-  }
-  changeMusic(event:Event){
-    const enabled=(event.target as HTMLInputElement).checked;
-    this.musicEnabled.set(enabled);sessionStorage.setItem('chat-music',String(enabled));
-    this.music.setEnabled(enabled);this.musicBlocked.set(false);
-    if(enabled)void this.startMusic();
-  }
-  updateMusicVolume(){
-    this.music.setReplyPlaying(this.audioPlayers().some(({nativeElement:audio})=>!audio.paused&&!audio.ended&&!audio.error));
-  }
   private stopPlayback(){
+    if(this.tone){
+      this.tone.pause();
+      this.tone.removeAttribute('src');
+      this.tone.load();
+      this.tone=undefined;
+    }
+    this.thinking.stop();
     this.pendingAutoplay.clear();this.blockedAudio.set(null);
     for(const {nativeElement:audio} of this.audioPlayers()){audio.pause();audio.currentTime=0;}
-    this.music.setReplyPlaying(false);
-    this.speakingPlayers.clear();this.device.setTalking(false);
+    this.speakingPlayers.clear();this.levels.stop();this.device.setTalking(false);
   }
   onAudioPlaying(event:Event){
     this.speakingPlayers.add(event.target as HTMLAudioElement);
-    this.device.setTalking(true);
+    this.updateTalking();
   }
   onAudioWaiting(event:Event){
-    this.speakingPlayers.delete(event.target as HTMLAudioElement);
-    this.device.setTalking([...this.speakingPlayers].some(audio=>!audio.paused&&!audio.ended&&!audio.error));
-    this.updateMusicVolume();
+    const player=event.target as HTMLAudioElement;
+    if(player.error)this.pendingAutoplay.delete(player.src);
+    this.speakingPlayers.delete(player);
+    this.updateTalking();
+    this.resumeMic();
   }
   houseLabel(value:string){return this.houses.find(house=>house.value===value)?.label||value;}
   statusLabel(value:string){return ({locked:'Locked',in_progress:'In progress',completed:'Completed',unlocked:'Unlocked'} as Record<string,string>)[value]||value;}
@@ -231,6 +611,12 @@ export class Chat implements OnDestroy {
       if(status==='restart')this.clearTeamChat();
       this.huntNotice.set(status==='restart'?`Challenge 1 restarted for ${label}.`:`Challenge 1 updated for ${label}.`);
     }finally{this.saving.set(false);}
+  }
+  async release(house:HuntProgress['house']){
+    if(!confirm('Has '+this.houseLabel(house)+' returned the socks to Dobby?'))return;
+    const result=await this.store.run(()=>this.store.request<{pin:string}>('POST','/chat/treasure-hunt/release/'+house));
+    if(result)alert('Show only to Dobby of '+house+': '+result.pin);
+    await this.loadHuntProgress();
   }
   async loadHuntProgress(){
     if(this.destroyed)return;
@@ -284,29 +670,47 @@ export class Chat implements OnDestroy {
   changeAutoplay(event:Event){
     const enabled=(event.target as HTMLInputElement).checked;
     this.autoplay.set(enabled);sessionStorage.setItem('chat-autoplay',String(enabled));
-    if(!enabled){this.pendingAutoplay.clear();this.blockedAudio.set(null);}
+    if(!enabled){this.thinking.stop();this.pendingAutoplay.clear();this.blockedAudio.set(null);this.resumeMic();}
   }
   async playReceivedAudio(event:Event){
     const player=event.target as HTMLAudioElement;
     const url=player.src;
     if(!this.pendingAutoplay.delete(url)||!this.autoplay()||this.destroyed)return;
+    if(!await this.setSpeaker(player)){this.resumeMic();return;}
+    if(this.destroyed||!player.isConnected||!this.autoplay())return;
     try{await player.play();}
     catch(error){
+      this.resumeMic();
       if(error instanceof DOMException&&error.name==='AbortError')return;
       if(!this.destroyed&&player.isConnected&&this.autoplay())this.blockedAudio.set(url);
     }
   }
   onAudioPlay(event:Event){
+    this.thinking.stop();
+    if(this.mic){
+      clearTimeout(this.resumeTimer);
+      this.mic.listen(false);
+      this.voiceStatus.set('Microphone paused during playback');
+    }
     const player=event.target as HTMLAudioElement;
+    if((player.sinkId||'')!==this.speaker.id){
+      player.pause();
+      void this.setSpeaker(player).then(ok=>{
+        if(ok&&!this.destroyed&&player.isConnected)void player.play().catch(()=>this.blockedAudio.set(player.src));
+      });
+      return;
+    }
     for(const audio of this.audioPlayers())if(audio.nativeElement!==player)audio.nativeElement.pause();
-    this.music.setReplyPlaying(true);
     this.blockedAudio.set(null);
   }
   changeMode(event:Event){
     if(this.busy()||this.saving())return;
     const value=(event.target as HTMLSelectElement).value;
     if(!this.modes.some(option=>option.value===value))return;
+    if(this.mic)this.stopMic();
     this.stopPlayback();
+    this.resetPending=false;
+    this.showLatest();
     this.mode.set(value as ChatMode);sessionStorage.setItem('chat-mode',value);this.store.error.set('');
     this.editingId.set(null);
     this.editingTeam.set(null);this.huntNotice.set('');
@@ -314,8 +718,8 @@ export class Chat implements OnDestroy {
     if(value==='treasure_hunt')void this.loadHuntProgress();
   }
 
-  async send(){
-    const text=this.message.value.trim();
+  async send(spoken?:string){
+    const text=(spoken??this.message.value).trim();
     if(!text||this.busy()||this.saving())return;
     this.stopPlayback();
     const mode=this.mode();
@@ -323,6 +727,11 @@ export class Chat implements OnDestroy {
     if(this.attempt?.text!==text||this.attempt.mode!==mode)this.attempt={text,mode,id:crypto.randomUUID?.()||this.newRequestId()};
     const request_id=this.attempt.id;
     this.busy.set(true);
+    this.showLatest();
+    if(this.audioEnabled()&&this.autoplay()&&this.thinkingEnabled()){
+      this.levels.prepare(this.thinking.player.src);
+      this.thinking.start();
+    }
     try{
       await this.store.run(async()=>{
         let context=mode==='treasure_hunt'?[]:this.visibleExchanges();
@@ -336,12 +745,13 @@ export class Chat implements OnDestroy {
         this.attempt=undefined;
         const entry:Exchange={...reply,id:request_id,participant:text,assignedPerson:reply.participant,mode};
         this.exchanges.update(entries=>[...entries,entry]);
+        this.showLatest();
         if(reply.treasure_hunt)this.huntProgress.update(teams=>teams.map(team=>team.house===reply.treasure_hunt!.house?reply.treasure_hunt!:team));
         // Preserve any new text entered while the reply was being generated.
-        if(this.message.value.trim()===text)this.message.reset();
+        if(!spoken&&this.message.value.trim()===text)this.message.reset();
         await this.fetchAudio(entry);
       });
-    }finally{this.busy.set(false);if(mode==='group_selection')await this.loadPeople();if(mode==='treasure_hunt')await this.loadHuntProgress();}
+    }finally{this.thinking.stop();this.busy.set(false);if(mode==='group_selection')await this.loadPeople();if(mode==='treasure_hunt')await this.loadHuntProgress();}
   }
   private newRequestId(){
     // randomUUID is unavailable on HTTP LAN origins; getRandomValues still works.
@@ -364,6 +774,8 @@ export class Chat implements OnDestroy {
     }
     if(this.destroyed)return;
     const url=URL.createObjectURL(blob);
+    this.levels.prepare(url,blob);
+    this.showLatest();
     if(this.autoplay())this.pendingAutoplay.add(url);
     this.exchanges.update(entries=>entries.map(item=>item.id===entry.id?{...item,url,downloadName}:item));
   }
@@ -377,6 +789,7 @@ export class Chat implements OnDestroy {
     if(!key.shiftKey&&!key.isComposing){key.preventDefault();void this.send();}
   }
   newVisitor(){
+    if(this.mic)this.stopMic();
     if(this.busy()||this.saving()||this.mode()!=='free_talk')return;
     this.stopPlayback();
     for(const entry of this.visibleExchanges())if(entry.url){this.pendingAutoplay.delete(entry.url);URL.revokeObjectURL(entry.url);}
@@ -385,6 +798,7 @@ export class Chat implements OnDestroy {
     this.message.reset();this.attempt=undefined;this.store.error.set('');
   }
   newTeam(){
+    if(this.mic)this.stopMic();
     if(this.busy()||this.saving()||this.mode()!=='treasure_hunt')return;
     this.editingTeam.set(null);this.huntNotice.set('');
     this.clearTeamChat();
@@ -396,5 +810,5 @@ export class Chat implements OnDestroy {
     this.huntSessionId=this.newRequestId();
     this.message.reset();this.attempt=undefined;this.store.error.set('');
   }
-  ngOnDestroy(){this.destroyed=true;this.stopPlayback();this.music.destroy();for(const entry of this.exchanges())if(entry.url)URL.revokeObjectURL(entry.url);}
+  ngOnDestroy(){if(this.clipUrl())URL.revokeObjectURL(this.clipUrl());clearTimeout(this.resetTimer);navigator.mediaDevices?.removeEventListener?.('devicechange',this.refreshDevices);clearInterval(this.progressTimer);this.destroyed=true;this.headset.disable();this.stopMic();this.stopPlayback();this.thinking.destroy();for(const entry of this.exchanges())if(entry.url)URL.revokeObjectURL(entry.url);}
 }

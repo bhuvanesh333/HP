@@ -256,7 +256,7 @@ def test_groq_outage_sorts_four_people_and_speaks_fallbacks(sorting,monkeypatch,
         assert result.status_code==200
         reply=result.json()
         person=reply['participant']
-        assert person['name'] in reply['response']
+        assert person['name'].replace('அருண்','Arun') in reply['response']
         assert reply['response'].endswith('Your house is..... '+person['house'].title()+'!')
         assert spoken_text(calls[-1])==reply['response']
         assert calls[-1].url.host=='api.elevenlabs.io'
@@ -495,7 +495,7 @@ def test_expressive_models_use_name_delivery_tags(sorting,model):
     reply=send(client,'அருண்').json()
     payload=json.loads(calls[-1].content)
     assert payload['text'].startswith('[deep, authoritative, dramatic]')
-    assert '[short pause][slow, clear, strongly emphasised]அருண்[short pause][dramatic]' in payload['text']
+    assert '[short pause][slow, clear, strongly emphasised]Arun[short pause][dramatic]' in payload['text']
     assert spoken_text(calls[-1])==reply['response']
     assert '[slow' not in reply['response']
     assert '<break' not in payload['text']
@@ -511,11 +511,12 @@ def test_offline_vocal_opening_then_name_then_joke_strength_and_house(sorting):
     for name in ['Ananya','Sai Ram','அருண்','A. P. Kumar']:
         ident=uuid4()
         reply=send(client,name,ident).json()
+        spoken_name=name.replace('அருண்','Arun')
         text=reply['response']
         joke=next(joke for joke in HEAD_JOKES if joke in text)
         skill=next(skill for skill in IMAGINED_SKILLS if skill in text)
-        assert re.match(r'^(?:Haaa|Ahhh|Hmmmm)\.\.\. '+re.escape(name)+r'!',text)
-        assert text.index(name)<text.index(joke)<text.index(skill)<text.index('Your house is.....')
+        assert re.match(r'^(?:Haaa|Ahhh|Hmmmm)\.\.\. '+re.escape(spoken_name)+r'!',text)
+        assert text.index(spoken_name)<text.index(joke)<text.index(skill)<text.index('Your house is.....')
         assert len(text.split())<=32+max(0,len(name.split())-1)
         assert text.endswith('Your house is..... '+reply['participant']['house'].title()+'!')
         assert joke not in jokes

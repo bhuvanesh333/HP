@@ -3,6 +3,7 @@ import copy
 import hashlib
 import json
 import re
+import secrets
 import sqlite3
 import unicodedata
 from contextlib import contextmanager
@@ -85,6 +86,7 @@ class TreasureHunt:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.executescript('''
+                CREATE TABLE IF NOT EXISTS house_codes (house TEXT PRIMARY KEY, token TEXT UNIQUE);
                 CREATE TABLE IF NOT EXISTS hunt_sessions (
                     id TEXT PRIMARY KEY, house TEXT, pending_question TEXT,
                     hint_counts TEXT NOT NULL DEFAULT '{}'
@@ -106,6 +108,62 @@ class TreasureHunt:
                 CREATE INDEX IF NOT EXISTS hunt_conversation_house
                     ON hunt_conversation(house, id);
             ''')
+
+            for house in HOUSES:
+                db.execute('INSERT OR IGNORE INTO house_codes VALUES (?,?)', (house, secrets.token_urlsafe(24)))
+
+    def release(self, house):
+        config = self.config()
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            state = self.state(db, config, house)
+            step = state['challenge_2']
+            if step['status'] != 'unlocked' or not step.get('visit'):
+                raise DomainError('Unlock the challenge and have Dobby introduce their house first.', 409)
+            if 'pin' not in step:
+                step['pin'] = str(HOUSES.index(house)+1) + f'{secrets.randbelow(10000000):07d}'
+                self.save_state(db, house, state)
+            return {'pin': step['pin']}
+
+    def scan(self, house, token, pin):
+        config = self.config()
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            state = self.state(db, config, house)
+            step = state['challenge_2']
+            expected = db.execute('SELECT token FROM house_codes WHERE house=?', (house,)).fetchone()[0]
+            if (not step.get('pin') or not secrets.compare_digest(expected, token)
+                    or not secrets.compare_digest(step['pin'], pin)):
+                raise DomainError('Check your house, QR and release code with the organizer.', 403)
+            clue = config['houses'][house]['challenges']['challenge_2'].get('next_clue')
+            if not configured(clue):
+                raise DomainError('Ask the organizer to configure the next clue.', 409)
+            fresh = step['status'] != 'completed'
+            if fresh:
+                step.update(status='completed', completed_at=datetime.now(timezone.utc).isoformat())
+                state['active_challenge_id'] = 'challenge_3'
+                self.save_state(db, house, state)
+            return clue, fresh
+
+    def dobby_turn(self, config, step, turn, session, explicit, text):
+        house = turn['house']
+        hints = config['houses'][house]['challenges']['challenge_2'].get('hints')
+        if step['status'] == 'completed':
+            turn.update(action='finished', fixed_reply='Your house has freed Dobby! Reopen your scan for the next clue.')
+        elif hints:
+            if explicit:
+                step['visit'] = session
+            if step.get('visit') != session:
+                if re.search(r'\b(qr|hint|socks?|dobby|where|clue)\b', normalized(text)):
+                    turn.update(action='introduce', fixed_reply='Dobby, tell me your house first.')
+            elif explicit and not re.search(r'\b(qr|hint|where)\b', normalized(text)):
+                turn.update(action='welcome', fixed_reply=f'Welcome, Dobby of {house.title()}! Ask me for a hint about your QR code.')
+            else:
+                safe = [h for h in hints if configured(h) and self.safe_response(config, h)]
+                if safe:
+                    index = step.get('hint', 0)
+                    turn.update(action='qr_hint', fixed_reply=safe[min(index, len(safe)-1)])
+                    step['hint'] = index + 1
 
     @contextmanager
     def connect(self):
@@ -169,7 +227,7 @@ class TreasureHunt:
                     state.update(active_challenge_id=None, hint_counts={}, sorting_completed=False)
                     state['challenge_1'].update(status='locked', stage='awaiting_sorting',
                                                 completed_at=None, spell_attempt_count=0)
-                    state['challenge_2'].update(status='locked', completed_at=None)
+                    state['challenge_2'] = dict(status='locked', completed_at=None)
                     # Keep the transcript on disk but start the new round with fresh context.
                     state['history_after_id'] = last_id
                     db.execute("""UPDATE hunt_sessions SET house=NULL, pending_question=NULL,
@@ -184,7 +242,7 @@ class TreasureHunt:
                         state['history_after_id'] = last_id
                     state.update(sorting_completed=True, active_challenge_id='challenge_1')
                     state['challenge_1'].update(status='in_progress', stage='paper_clues_received', completed_at=None)
-                    state['challenge_2'].update(status='locked', completed_at=None)
+                    state['challenge_2'] = dict(status='locked', completed_at=None)
                 state['edited_after_id'] = last_id
                 self.save_state(db, team, state)
             if house == 'all':
@@ -303,7 +361,9 @@ class TreasureHunt:
             secrets.extend(item.get('location') for item in first.get('puzzle_sets', []))
             for paper in first.get('paper_clues', []):
                 secrets.extend(paper[kind].get('text') for kind in ('visible_clue', 'hidden_clue'))
-            secrets.append(house['challenges'].get('challenge_2', {}).get('completion_rule', {}).get('expected_answer'))
+            second = house['challenges'].get('challenge_2', {})
+            secrets.extend([second.get('qr_location'), second.get('next_clue'),
+                            second.get('completion_rule', {}).get('expected_answer')])
         return bool(result) and not any(
             re.search(r'(?<!\w)' + re.escape(spoken(secret)) + r'(?!\w)', result)
             for secret in secrets if configured(secret) and spoken(secret)
@@ -372,6 +432,8 @@ class TreasureHunt:
                     turn['pending_question'] = question
                 if state['challenge_1']['status'] == 'completed':
                     turn['action'] = 'already_completed'
+                    if not correct:
+                        self.dobby_turn(config, state['challenge_2'], turn, session_id, explicit_house, text)
                 elif attempt:
                     if not configured(challenge.get('completion_spell')):
                         turn['action'] = 'spell_unconfigured'

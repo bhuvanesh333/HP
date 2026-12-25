@@ -1,10 +1,12 @@
 import { Component, ElementRef, HostListener, OnDestroy, inject, signal, viewChildren } from '@angular/core';
+import { BackgroundMusic } from '../core/background-music';
 import { ChatStore } from '../core/chat-store';
 
+interface Team {house:string;challenge_2:{status:string}}
 type Announcement =
   | {kind:'reply'; text:string; house:string|null}
   | {kind:'completion'; house:string; challenge:number};
-interface Feed {cursor:number;events:(Announcement|{kind:'clear'})[]}
+interface Feed {cursor:number;nearby?:boolean;events:(Announcement|{kind:'clear'})[]}
 
 const scenes=['spire','moonwater','northern-lights'].map(name=>'video/'+name+'.mp4');
 
@@ -28,14 +30,42 @@ function pages(text:string){
   styleUrl:'./display.scss',
 })
 export class Display implements OnDestroy {
+  readonly groups=signal<Team[]>([]);
+  readonly panel=signal('');
+  readonly tab=signal('both');
+  private refreshAt=0;
+
+  async refreshGroups(){
+    this.refreshAt=Date.now()+4000;
+    try{
+      const groups=await this.store.request<Team[]>('GET','/chat/treasure-hunt/progress');
+      this.groups.set(groups);
+      if(groups.some(g=>g.house===this.panel()&&g.challenge_2.status==='locked'))this.panel.set('groups');
+    }catch{this.notice.set('Unable to load houses. Try again.');}
+  }
+
+  openPanel(name:string){
+    if(name==='groups' && this.current()?.kind==='reply'){
+      clearTimeout(this.slideTimer);
+      this.queue=[];
+      this.current.set(null);
+    }
+    this.tab.set('both');
+    this.panel.set(name);
+    if(name)void this.refreshGroups();
+  }
+
   readonly store=inject(ChatStore);
   readonly clips=signal(scenes);
   readonly active=signal(0);
   readonly visible=signal(0);
   readonly controls=signal(true);
   readonly muted=signal(true);
+  readonly musicOn=signal(false);
+  private music=new BackgroundMusic();
   readonly fullscreen=signal(!!document.fullscreenElement);
   readonly offline=signal(false);
+  readonly nearby=signal(false);
   readonly videoError=signal(false);
   readonly notice=signal('');
   readonly current=signal<Announcement|null>(null);
@@ -54,8 +84,29 @@ export class Display implements OnDestroy {
   private destroyed=false;
 
   constructor(){
+    this.watchSpeech();
     this.showControls();
     void this.poll();
+  }
+
+  private speech?:WebSocket;
+  private retrySpeech?:ReturnType<typeof setTimeout>;
+  private resumeMusic?:ReturnType<typeof setTimeout>;
+
+  private watchSpeech(){
+    const socket=this.speech=this.store.openSpeechMonitor();
+    socket.onmessage=event=>{
+      if(this.destroyed)return;
+      clearTimeout(this.resumeMusic);
+      this.resumeMusic=undefined;
+      if(event.data==='1')this.music.setReplyPlaying(true);
+      else this.resumeMusic=setTimeout(()=>this.music.setReplyPlaying(false),350);
+    };
+    socket.onclose=()=>{
+      if(this.destroyed)return;
+      this.resumeMusic??=setTimeout(()=>this.music.setReplyPlaying(false),5000);
+      this.retrySpeech=setTimeout(()=>this.watchSpeech(),1500);
+    };
   }
 
   private async poll(){
@@ -64,9 +115,12 @@ export class Display implements OnDestroy {
       const feed=await this.store.request<Feed>('GET','/display/events'+query,undefined,5000);
       if(this.destroyed)return;
       this.offline.set(false);
+      this.nearby.set(feed.nearby===true);
       this.cursor=feed.cursor;
+      if(this.panel() && Date.now()>this.refreshAt)void this.refreshGroups();
       for(const event of feed.events){
         if(event.kind==='clear'){
+          this.panel.set('');
           clearTimeout(this.slideTimer);
           this.queue=[];
           this.current.set(null);
@@ -88,6 +142,7 @@ export class Display implements OnDestroy {
       }
     }catch(error:any){
       if(this.destroyed)return;
+      this.nearby.set(false);
       if(error.status===401){this.store.logout();return;}
       this.offline.set(true);
     }
@@ -99,7 +154,10 @@ export class Display implements OnDestroy {
     const slide=this.queue.shift()??null;
     this.current.set(slide);
     if(!slide)return;
-    if(slide.kind==='completion')this.chime();
+    if(slide.kind==='completion'){
+      this.openPanel(slide.challenge===1?slide.house:'');
+      this.chime();
+    }
     const ms=slide.kind==='completion'?5500:Math.max(5200,1500+slide.text.length*66);
     this.slideTimer=setTimeout(()=>this.nextSlide(),ms);
   }
@@ -168,6 +226,18 @@ export class Display implements OnDestroy {
     }catch{this.notice.set('Use the browser fullscreen menu.');}
   }
 
+  async toggleMusic(){
+    this.notice.set('');
+    const enabled=!this.musicOn();
+    this.musicOn.set(enabled);
+    this.music.setEnabled(enabled);
+    if(enabled && !(await this.music.start()) && !this.destroyed && this.musicOn()){
+      this.musicOn.set(false);
+      this.music.setEnabled(false);
+      this.notice.set('Could not play background music. Check browser audio permissions and try again.');
+    }
+  }
+
   async toggleSound(){
     this.notice.set('');
     try{
@@ -206,6 +276,10 @@ export class Display implements OnDestroy {
 
   ngOnDestroy(){
     this.destroyed=true;
+    clearTimeout(this.retrySpeech);
+    clearTimeout(this.resumeMusic);
+    this.speech?.close();
+    this.music.destroy();
     clearTimeout(this.pollTimer);
     clearTimeout(this.controlsTimer);
     clearTimeout(this.slideTimer);

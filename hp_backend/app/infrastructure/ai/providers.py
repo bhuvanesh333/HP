@@ -1,3 +1,4 @@
+from app.core.language import latin_text
 from uuid import uuid4
 from html import escape
 import re
@@ -61,7 +62,7 @@ class AI:
         detail=re.sub(r'\b(?:gsk_|sk[-_])[A-Za-z0-9_-]+','[redacted]',detail)
         return detail[:2000]
 
-    async def completion(self, system, text, history=None, structured=False, temperature=.5):
+    async def completion(self, system, text, history=None, structured=False, temperature=.5, _retry=True):
         if not self.settings.groq_key:
             raise DomainError('GROQ_API_KEY is missing',503)
         messages = [{'role':'system','content':system}]
@@ -84,6 +85,11 @@ class AI:
                     raise DomainError('Groq response is missing choices[0].message.content.',502)
                 if not isinstance(result,str) or not result.strip():
                     raise DomainError('Groq returned empty or non-text message content.',502)
+                if not structured and not latin_text(result):
+                    if not _retry:
+                        raise DomainError('The Hat could not produce an English reply. Please retry.', 502)
+                    return await self.completion(system+'\nRewrite using English words only.', text,
+                                                 history, temperature=0, _retry=False)
                 return result
         except httpx.HTTPStatusError as exc:
             try:

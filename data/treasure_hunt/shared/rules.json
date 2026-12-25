@@ -86,20 +86,7 @@
     }
   },
   "challenge_2_configuration": {
-    "note": "Reserved for the next challenge. Its mechanics have not been supplied yet.",
-    "supported_completion_rule_types": [
-      "spoken_answer",
-      "code",
-      "organizer_confirmation",
-      "physical_task_verified",
-      "puzzle_solution"
-    ],
-    "rule_fields": {
-      "type": null,
-      "required_inputs": [],
-      "expected_answer": null,
-      "verification_instructions": null
-    },
-    "unlock_behavior": "Unlock after challenge_1 succeeds. If challenge_2 is still unconfigured, acknowledge challenge_1 completion and say the next challenge details are pending."
+    "unlock_after": "challenge_1",
+    "completion_rule": "Organizer release followed by a matching house QR and private release code."
   }
 }

@@ -1,3 +1,4 @@
+from app.core.language import latin_text
 import asyncio
 import json
 
@@ -25,9 +26,12 @@ class TreasureHuntHatAgent(HatAgent):
                     self.ai.display.publish('completion', key=('completion', session_id, request_id),
                                             house=turn['house'], challenge=1)
                 config, recent = hunt.model_context(session_id, request_id, turn)
-                result['response'] = await self.generate_reply(config, turn, recent)
+                fixed = turn.get('fixed_reply')
+                result['response'] = fixed if fixed and latin_text(fixed) else await self.generate_reply(config, turn, recent)
                 # Keep the exact AI reply on retries, including after speech failures.
                 hunt.save_reply(session_id, request_id, result)
+            if not latin_text(result['response']):
+                raise DomainError('Please ask the Hat again in a new message.', 409)
             if audio_enabled and not result.get('audio_id'):
                 audio = await self.ai.speech_file(result['response'])
                 result['audio_id'] = audio['audio_id']

@@ -6,6 +6,8 @@ import re
 import unicodedata
 from uuid import uuid4
 
+from anyascii import anyascii
+from app.core.language import latin_text
 from pydantic import ValidationError
 from app.core.exceptions import DomainError
 from app.domain.models import NameDecision, is_non_name_message
@@ -96,34 +98,41 @@ class GroupSelectionHatAgent(HatAgent):
             if decision.name is None:
                 needs_clarification=True
                 response=decision.clarification.strip()
-                if not response or any(re.search(r'\b'+house+r'\b',response,re.I) for house in HOUSES) or response in {entry['response'] for entry in history or []}:
+                if not response or not latin_text(response) or any(re.search(r'\b'+house+r'\b',response,re.I) for house in HOUSES) or response in {entry['response'] for entry in history or []}:
                     response=await self.reply_before_sorting(text,history) if not groq_failed else fallback_clarification(text,history)
             else:
                 person=self.ai.participants.assign(decision.name,request_id)
                 response=person['response'] if person else GROUPS_FULL
+        if person:
+            name = person['name']
+            spoken_name = name if latin_text(name) else anyascii(name).title() or 'Young Wizard'
+            speaker = {**person, 'name': spoken_name}
         if person and not response:
             previous=[row['response'] for row in self.ai.participants.list() if row['id']!=person['id'] and row['response']]
             if groq_failed:
-                response=fallback_announcement(person,previous)
+                response=fallback_announcement(speaker,previous)
             else:
                 try:
-                    response=await self.ai.generate_announcement(person)
+                    response=await self.ai.generate_announcement(speaker)
                 except DomainError as exc:
                     logger.warning('Using fallback sorting announcement: %s',self.ai.groq_error_detail(exc.message))
-                    response=fallback_announcement(person,previous)
+                    response=fallback_announcement(speaker,previous)
             saved=self.ai.participants.save_response(person,response)
             if saved['name']!=person['name'] or saved['house']!=person['house'] or not saved['response']:
                 raise DomainError('This person was edited during generation. Please retry.',409)
             person=saved
             response=person['response']
+        legacy = not latin_text(response)
+        if legacy:
+            response = fallback_announcement(speaker) if person else NAME_CLARIFICATION
         if not audio_enabled:
             audio_id=None
-        elif person and person['audio_id']:
+        elif person and not legacy and person['audio_id']:
             audio_id=person['audio_id']
         else:
-            audio=await self.ai.speech_file(response,participant_name=person['name']) if person else await self.ai.speech_file(response)
+            audio=await self.ai.speech_file(response,participant_name=spoken_name) if person else await self.ai.speech_file(response)
             audio_id=audio['audio_id']
-            if person:self.ai.participants.save_audio(person['id'],audio_id,response)
+            if person and not legacy:self.ai.participants.save_audio(person['id'],audio_id,response)
         return {'response':response,'audio_id':audio_id,'participant':person,'needs_clarification':needs_clarification}
 
     async def reply_before_sorting(self,text,history):

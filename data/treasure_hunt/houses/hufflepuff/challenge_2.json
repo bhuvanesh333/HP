@@ -1,15 +1,12 @@
 {
-  "configuration_status": "not_configured",
+  "configuration_status": "ready",
   "unlock_after": "challenge_1",
-  "title": null,
-  "start_message": null,
-  "clues": [],
-  "completion_rule": {
-    "type": null,
-    "required_inputs": [],
-    "expected_answer": null,
-    "verification_instructions": null
-  },
-  "success_message": null,
-  "next_challenge_id": null
+  "title": "Free Dobby",
+  "start_message": "Choose one Dobby. Four teammates must find the socks. Dobby, stay here and tell me your house for a hint.",
+  "qr_location": "On the large plant pot",
+  "hints": [
+    "I drink without a cup and grow without a spell.",
+    "Look below the leaves, near the soil."
+  ],
+  "next_clue": "Gather your house at the starting point and ask the organizer for the sealed envelope marked Hufflepuff."
 }

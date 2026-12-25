@@ -15,7 +15,7 @@ class Settings:
     participants_db: Path = Path(os.getenv('PARTICIPANTS_DB', './data/participants.db'))
     treasure_hunt_config: Path = Path(os.getenv('TREASURE_HUNT_CONFIG', DEFAULT_HUNT_CONFIG))
     treasure_hunt_db: Path | None = Path(os.environ['TREASURE_HUNT_DB']) if os.getenv('TREASURE_HUNT_DB') else None
-    origins: str = os.getenv('CORS_ORIGINS', 'http://localhost:4200,http://127.0.0.1:4200,http://localhost:4227,http://127.0.0.1:4227')
+    origins: str = os.getenv('CORS_ORIGINS', 'http://localhost:4200,http://127.0.0.1:4200,http://localhost:4020,http://127.0.0.1:4020')
     groq_key: str = os.getenv('GROQ_API_KEY', '')
     groq_model: str = os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile')
     eleven_key: str = os.getenv('ELEVENLABS_API_KEY', '')

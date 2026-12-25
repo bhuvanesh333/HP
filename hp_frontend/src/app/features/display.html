@@ -1,11 +1,11 @@
-<main aria-label="Projector display" [class.quiet]="!controls()" [class.speaking]="current()" [class.custom]="clips()[0].startsWith('blob:')">
+<main aria-label="Projector display" [class.quiet]="!controls()&&!panel()" [class.speaking]="current()" [class.custom]="clips()[0].startsWith('blob:')">
   @for(clip of clips();track clip;let i=$index){
     <video #scene [src]="clip" [muted]="true" muted playsinline [autoplay]="$first"
       [preload]="$first?'auto':'metadata'" [class.visible]="visible()===i"
       (playing)="visible.set(i)" (ended)="advance(i)" (error)="advance(i,true)" aria-hidden="true"></video>
   }
   <div class="shade"></div>
-  @if(!current()&&!clips()[0].startsWith('blob:')){
+  @if(!panel()&&!current()&&!nearby()&&!clips()[0].startsWith('blob:')){
     <div class="intro" aria-hidden="true">
       <svg viewBox="-85 -85 170 170" fill="none" stroke="currentColor">
         <circle r="70" stroke-width=".6"/><circle r="54" stroke-width=".7"/>
@@ -20,6 +20,12 @@
     </div>
   }
   <section aria-live="polite" aria-atomic="true">
+    @if(nearby()&&!panel()&&!current()){
+      <article>
+        <p>✦ The Sorting Hat ✦</p>
+        <blockquote>A wizard is approaching!</blockquote>
+      </article>
+    }
     @for(slide of current() ? [current()!] : [];track slide){
       <article [attr.data-house]="slide.house" [class.victory]="slide.kind==='completion'">
         @if(slide.kind==='completion'){
@@ -38,14 +44,54 @@
       </article>
     }
   </section>
+  @if(panel()&&!current()){
+    <div class="quest">
+      <header>Treasure hunt &middot; Challenge 2</header>
+      @if(panel()==='groups'){
+        <h2>Select your group</h2>
+        @for(team of groups();track team.house){
+          <button class="team" [disabled]="team.challenge_2.status==='locked'" (click)="openPanel(team.house)">
+            {{team.house}} &middot; {{team.challenge_2.status==='unlocked'?'In progress':team.challenge_2.status}}
+          </button>
+        }
+        <p>Complete Challenge 1 to unlock your clue.</p>
+      }@else{
+        <h2>{{panel()}} &middot; Free Dobby</h2>
+        @if(tab()!=='rules'){
+          <div class="verse">A loyal elf is bound to stay, until a gift sets him on his way.<br>
+          Find the socks, break the spell, and seek the secrets the Hat will tell.</div>
+        }
+        @if(tab()!=='clue'){
+          <ol>
+            <li>Choose one of your five players to be Dobby.</li>
+            <li>Four players search for the socks. Dobby stays in this room.</li>
+            <li>Dobby, tell the Hat your house, then ask for QR hints while you wait.</li>
+            <li>Bring the socks back to Dobby. The organizer gives Dobby a private code.</li>
+            <li>Only Dobby may now leave to find and scan your house QR.</li>
+            <li>Enter the code on that phone to reveal the next clue. Other houses' codes won't work.</li>
+          </ol>
+        }
+        <button (click)="tab.set('clue')">View clue</button>
+        <button (click)="tab.set('rules')">View rules</button>
+        <button (click)="tab.set('both')">Show both</button>
+      }
+      <button (click)="openPanel(panel()==='groups'?'':'groups')">Back</button>
+      @if(panel()!=='groups'){<button (click)="openPanel('')">Close</button>}
+    </div>
+  }
   @if(offline()){<small role="status">Reconnecting to the Hat…</small>}
   @if(videoError()){<button class="retry" (click)="setClips()">Play built-in scenes</button>}
+  @if(!panel()&&!current()){
+    <button class="revisit" (click)="openPanel('groups')">Select group</button>
+  }
   <div class="tools" role="group" aria-label="Projector controls">
+    @if(panel()||current()){<button (click)="openPanel('groups')">Select group</button>}
     @if(notice()){<span role="status">{{notice()}}</span>}
     <input #picker type="file" accept="video/*" multiple hidden (change)="chooseVideos(picker)">
     <button (click)="picker.click()">Choose videos</button>
     @if(clips()[0].startsWith('blob:')){<button (click)="setClips()">Built-in scenes</button>}
-    <button (click)="toggleSound()">{{muted()?'Enable sound':'Mute sound'}}</button>
+    <button (click)="toggleMusic()" aria-label="Background music" [attr.aria-pressed]="musicOn()">Background music {{musicOn()?'On':'Off'}}</button>
+    <button (click)="toggleSound()" title="Celebration chimes">{{muted()?'Enable sound':'Mute sound'}}</button>
     <button (click)="toggleFullscreen()">{{fullscreen()?'Exit fullscreen':'Fullscreen'}}</button>
     <button (click)="store.logout()">Sign out</button>
   </div>

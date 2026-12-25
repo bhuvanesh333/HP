@@ -480,3 +480,50 @@ def test_progress_edits_require_admin_and_valid_target(hunt):
     for house, status in [('all', 'completed'), ('missing', 'restart'), ('gryffindor', 'unlocked')]:
         assert client.patch(url, json={'house': house, 'status': status}).status_code == 422
     assert all(row['challenge_1']['status'] == 'locked' for row in client.get(url).json())
+
+
+def test_dobby_release_scan_and_reset(hunt):
+    client, app, _, config = hunt
+    game = app.state.ai.treasure_hunt
+    release = '/api/v1/chat/treasure-hunt/release/gryffindor'
+    mobile = '/api/v1/dobby'
+    with game.connect() as db:
+        tokens = dict(db.execute('SELECT house,token FROM house_codes'))
+    assert client.post(release).status_code == 409
+    session = uuid4()
+    send(client, 'Gryffindor Lumos Maxima', session)
+    assert client.post(release).status_code == 409
+    assert 'house first' in send(client, 'QR hint?', session).json()['response']
+    send(client, 'I am Dobby from Gryffindor', session)
+    second = config['houses']['gryffindor']['challenges']['challenge_2']
+    for hint in second['hints']:
+        assert send(client, 'Another hint?', session).json()['response'] == hint
+    pin = client.post(release).json()['pin']
+    assert pin not in str(progress(client))
+    client.headers.pop('Authorization')
+    assert client.post(release).status_code == 401
+    assert client.get(mobile).status_code == 200
+    body = dict(house='gryffindor', token=tokens['gryffindor'], pin=pin)
+    for wrong in [dict(token=tokens['slytherin']), dict(pin='00000000'), dict(house='slytherin')]:
+        assert client.post(mobile, json={**body, **wrong}).status_code == 403
+    cursor = app.state.ai.display.sequence
+    for _ in range(2):
+        assert client.post(mobile, json=body).json() == {'clue': second['next_clue']}
+    assert app.state.ai.display.sequence == cursor + 1
+    assert game.progress()[0]['challenge_2']['status'] == 'completed'
+    assert game.progress()[1]['challenge_2']['status'] == 'locked'
+    game.edit_challenge_one('gryffindor', 'in_progress')
+    assert client.post(mobile, json=body).status_code == 403
+
+
+def test_voice_endpoint(hunt, monkeypatch):
+    client, _, calls, _ = hunt
+    url = '/api/v1/chat/transcribe'
+    headers = {'Content-Type': 'application/octet-stream'}
+    assert client.post(url, content=b'bad', headers=headers).status_code == 422
+    assert client.post(url, content=bytes(960002), headers=headers).status_code == 413
+    monkeypatch.setattr('app.infrastructure.speech.transcribe_pcm', lambda data: 'Hello Hat')
+    assert client.post(url, content=bytes(16000), headers=headers).json() == {'text': 'Hello Hat'}
+    assert not calls
+    client.headers.pop('Authorization')
+    assert client.post(url, content=bytes(16000), headers=headers).status_code == 401

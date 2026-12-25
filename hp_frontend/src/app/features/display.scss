@@ -8,9 +8,10 @@ video{object-fit:cover;opacity:0;transition:opacity .85s}
 video.visible{opacity:1}
 .custom video{object-fit:contain}
 .custom:not(.speaking) .shade{display:none}
-.shade{background:radial-gradient(ellipse,#09061899,transparent 70%);transition:background .6s}
-.speaking .shade{background:radial-gradient(ellipse,#080619ef,#090619b8 58%,#06041245)}
-section,.intro{display:flex;align-items:center;justify-content:center;flex-direction:column;pointer-events:none}
+.shade{background:radial-gradient(#09061899,transparent 70%)}
+.speaking .shade{background:radial-gradient(#080619ef,#090619b8 58%,#06041245)}
+section,.intro,.ornament{display:flex;align-items:center;justify-content:center}
+section,.intro{flex-direction:column;pointer-events:none}
 .intro{animation:appear 2s both}
 svg{width:17vmin;color:#ffdf99;filter:drop-shadow(0 0 10px #ffba5680);animation:spin 95s linear infinite}
 p{font:500 2.5vmin/1.5 var(--serif);letter-spacing:.32em;text-transform:uppercase;color:#ffe2a1;margin:2.5vmin 0}
@@ -18,7 +19,7 @@ h1{font-size:min(10vmin,9vw);letter-spacing:.012em;line-height:1.2;text-transfor
 article{width:86vw;position:relative;animation:appear .85s both}
 blockquote{margin:0;font-size:min(6.3vmin,5vw);line-height:1.35;text-wrap:balance;overflow-wrap:anywhere}
 blockquote.long{font-size:min(5vmin,4vw)}
-.ornament{display:flex;align-items:center;justify-content:center;gap:1em;font-size:3.5vmin;color:#ffdd91;margin-top:2.5vmin}
+.ornament{gap:1em;font-size:3.5vmin;color:#ffdd91;margin-top:2.5vmin}
 .ornament:before,.ornament:after{content:'';height:1px;width:14vw;background:linear-gradient(90deg,transparent,#ffdd91)}
 .ornament:after{transform:rotate(180deg)}
 [data-house=gryffindor]{--hue:#ef5439}
@@ -40,9 +41,25 @@ i{position:absolute;left:50%;top:50%;width:.6vmin;height:1.3vmin;background:#ffe
 @keyframes spin{to{transform:rotate(360deg)}}
 .tools{position:absolute;bottom:3%;display:flex;flex-wrap:wrap;justify-content:center;padding:5px;border:1px solid #ffdf9352;border-radius:9px;background:#070b18d9;transition:opacity .45s}
 button{font:14px system-ui;border:0;background:none;color:#ffe4b4}
-button:hover:enabled{background:#f9d68e26}
+button:hover:enabled,[aria-pressed=true]{background:#f9d68e26}
 .quiet{cursor:none}
-.quiet .tools:not(:focus-visible):not(:has(:focus-visible)){opacity:0;pointer-events:none}
+.quiet .tools:not(:has(:focus-visible)){opacity:0;pointer-events:none}
 small,.retry{position:absolute;top:4%;font:16px system-ui}
 .retry{top:12%;background:#090619}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.burst{display:none}}
+
+.quest {
+  position:relative; bottom:4vh; overflow:auto; max-height:78vh; box-sizing:border-box;
+  width:min(92vw, 1200px); padding:3vmin; background:#071126f5;
+  border:1px solid #c9a869; border-radius:16px; font-size:clamp(16px,2.55vmin,32px);
+  header {color:#ffdc92;text-transform:uppercase;letter-spacing:.2em;font-size:.75em}
+  h2 {font:1.7em var(--serif);text-transform:capitalize;margin:.35em 0}
+  .verse {font-style:italic;color:#ffe0a0;line-height:1.35;margin-bottom:.6em}
+  ol {text-align:left;margin:.6em auto;max-width:42em;line-height:1.35}
+  li {padding:.12em .25em}
+  li::marker {color:#ffda8c}
+  button {border:1px solid #ddba7677;padding:.6em 1em;margin:.25em;font-size:.75em;cursor:pointer}
+  .team {text-transform:capitalize;width:44%;font-size:1em}
+  button:disabled {opacity:.55;cursor:default}
+}
+.revisit {position:absolute;right:3%;top:4%;border:1px solid #ddba7688;background:#071126cc;padding:.8em 1.3em;border-radius:6px;font-size:clamp(16px,2vmin,28px);cursor:pointer}
